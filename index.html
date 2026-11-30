@@ -387,6 +387,17 @@ button.ve{font-family:inherit;border:1px solid transparent;cursor:pointer;} butt
 @media print{ *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;} .cardg{break-inside:avoid;} }
 span.tag-pend{display:inline-block;font-size:10.5px;font-weight:700;color:#B42318;background:#FEF3F2;border:1px solid #FECDCA;border-radius:999px;padding:0 6px;}
 span.mc{display:inline-block;font-size:10.5px;font-weight:700;color:#475467;background:#F2F4F7;border-radius:5px;padding:0 5px;line-height:1.5;vertical-align:1px;}
+/* aba Relatório */
+.rel1{display:flex;flex-direction:column;gap:2px;}
+.rel-l{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:9px 0;border-top:1px solid #F0F2F5;} .rel-l:first-child{border-top:0;padding-top:0;}
+.rel-r{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;color:#344054;min-width:72px;} .rel-r2{min-width:0;margin-left:10px;}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid #D0D5DD;border-radius:999px;background:#fff;font:inherit;font-size:12.5px;color:#344054;cursor:pointer;}
+.chip:hover{border-color:#1F3864;} .chip.on{background:#1F3864;border-color:#1F3864;color:#fff;} .chip b{font-weight:700;opacity:.75;}
+.rel-dot{display:inline-block;width:8px;height:8px;border-radius:50%;}
+.rel-in{padding:5px 8px;border:1px solid #D0D5DD;border-radius:8px;font:inherit;font-size:12.5px;} .rel-bx{flex:1;min-width:200px;margin-left:auto;}
+.rel-lp{font-size:12px;color:#1F4E8C;margin-left:4px;} .rel-dica{font-size:11.5px;color:var(--mut);margin-left:4px;}
+.rel-pe{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid #E4E7EC;margin-top:4px;font-size:13px;} .rel-pe .btn{margin-left:auto;}
+@media (max-width:700px){ .rel-r{min-width:100%;} .rel-r2{margin-left:0;} .rel-bx{margin-left:0;} .rel-pe .btn{margin-left:0;width:100%;} }
 /* aba Parâmetros */
 .param{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start;}
 .pcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;}
@@ -431,6 +442,7 @@ span.mc{display:inline-block;font-size:10.5px;font-weight:700;color:#475467;back
     <button class="aba" data-aba="lista" onclick="trocarAba('lista')">Apontamento</button>
     <button class="aba" data-aba="carga" onclick="trocarAba('carga')">Carga semanal (gargalo)</button>
     <button class="aba" data-aba="saldo" onclick="trocarAba('saldo')">Saldo de OCs <span id="saldo-tot"></span></button>
+    <button class="aba" data-aba="rel" onclick="trocarAba('rel')">📋 Relatório</button>
     <button class="aba" data-aba="param" onclick="trocarAba('param')">⚙ Parâmetros</button>
     <div class="seg" id="f-tipo">
       <button class="on" data-t="" onclick="filtrarTipo('')">Todas</button>
@@ -469,6 +481,7 @@ span.mc{display:inline-block;font-size:10.5px;font-weight:700;color:#475467;back
   </div>
 
   <div id="pg-param" style="display:none;"><div id="param"></div></div>
+  <div id="pg-rel" style="display:none;"><div id="rel"></div></div>
   <div id="pg-carga" style="display:none;">
     <div class="carga">
       <div class="cap">
@@ -674,7 +687,7 @@ async function carregar(){
   else av.style.display='none';
   renderAlertaProg(r);
   document.getElementById('sub').textContent='Aba "'+r.aba+'" · lida em '+r.lido_em+' · prazos em dias úteis antes da Data 1 (chaparia '+LEAD.chaparia+' + montagem '+LEAD.montagem+' + pintura '+LEAD.pintura+' + acessórios '+LEAD.acessorios+' nas janelas com complemento)';
-  render(); renderCarga(); renderSaldo(); renderGeral(); if(ABA==='param') renderParam();
+  render(); renderCarga(); renderSaldo(); renderGeral(); if(ABA==='param') renderParam(); if(ABA==='rel') renderRel();
 }
 
 /* ===== alerta: programação já em andamento foi alterada =====
@@ -702,6 +715,107 @@ async function cienteProg(){
   if(!r||!r.ok){ if(b){ b.disabled=false; b.textContent='✓ Ciente — aceitar a nova programação'; }
     document.getElementById('status').textContent='Não foi possível confirmar: '+((r&&r.erro)||'sem resposta do servidor')+'.'; return; }
   await carregar(); document.getElementById('status').textContent='✅ '+r.confirmadas+' alteração(ões) da programação confirmada(s) por '+(r.por||'você')+'.';
+}
+
+/* ===== aba Relatório (enxuta): filtra por tipo, status e situação, escolhe as colunas e baixa um Excel (Resumo + Detalhe).
+   A escolha fica guardada neste navegador. */
+const relEt=(it,k)=>{ const s=(it.status||{})[k]; return s?BRc(s):''; };
+const REL_COLS=[   // n = nome no botão; x = cabeçalho no Excel
+  {k:'modulo',n:'Módulo',x:'Módulo',w:12,on:1,v:it=>it.modulo},
+  {k:'d1',n:'Data 1',x:'Data 1',w:11,on:1,v:it=>it.d1?BRc(it.d1):''},
+  {k:'tipologia',n:'Tipologia',x:'Tipologia (código-marco)',w:16,on:1,v:it=>tipologia(it)},
+  {k:'desc',n:'Descrição',x:'Descrição (caderno R02)',w:44,v:it=>{ const d=dimCad(it.codigo); return (d&&d[3])||((PROJETOS[chaveProjeto(it.codigo)]||[])[1])||''; }},
+  {k:'status',n:'Status',x:'Status (próxima etapa)',w:30,on:1,v:it=>relStatus(it)},
+  {k:'sit',n:'Situação',x:'Situação',w:11,on:1,v:it=>SIT1[it.c.sit]||''},
+  {k:'pz',n:'Prazo',x:'Prazo da próxima etapa',w:12,on:1,v:it=>it.c.prox&&it.c.prazos[it.c.prox.k]?BRc(it.c.prazos[it.c.prox.k]):''},
+  {k:'atraso',n:'Atraso previsto',x:'Atraso previsto (du após a Data 1)',w:10,v:it=>it.c.atrasoFim||''},
+  {k:'e_solicitada',n:'Pedido',x:'Chaparia solicitada · porta: SC',w:12,on:1,v:it=>relEt(it,'solicitada')},
+  {k:'e_recebida',n:'Recebida',x:'Chaparia recebida · porta: OC aprovada',w:12,on:1,v:it=>relEt(it,'recebida')},
+  {k:'e_montada',n:'Montada',x:'Montagem feita · porta: previsão',w:12,on:1,v:it=>relEt(it,'montada')},
+  {k:'e_env_pintura',n:'Envio pint.',x:'Enviada p/ pintura · porta: recebida',w:12,on:1,v:it=>relEt(it,'env_pintura')},
+  {k:'e_pintada',n:'Pintada',x:'Pintura concluída',w:12,on:1,v:it=>relEt(it,'pintada')},
+  {k:'e_acessorios',n:'Acessórios',x:'Acessórios montados',w:12,on:1,v:it=>relEt(it,'acessorios')},
+  {k:'oc',n:'OC',x:'OC',w:9,on:1,v:it=>(it.status||{}).oc||''},
+  {k:'entrega',n:'Entrega OC',x:'Entrega prevista na OC',w:12,v:it=>{ const s=(it.status||{}).entrega_prev; return s?BRc(s):''; }},
+  {k:'comp',n:'Complemento',x:'Complemento (recebido em)',w:34,v:it=>{ const c=complementos(it.codigo).map(([t,r])=>r).join(' + '), s=(it.status||{}).complemento; return c?c+(s?' (recebido '+BRc(s)+')':''):''; }},
+  {k:'obs',n:'Observação',x:'Observação',w:30,on:1,v:it=>(it.status||{}).obs||''}];
+function relStatusDefs(){ return STATUS_JANELA.map(d=>({...d,t:'janela',id:'j:'+d.rot})).concat(STATUS_PORTA.map(d=>({...d,t:'porta',id:'p:'+d.rot}))); }
+function relStatus(it){ const ds=ehPorta(it.codigo)?STATUS_PORTA:STATUS_JANELA; const d=ds.find(x=>x.f(it)); return d?d.rot:''; }
+const relStId=it=>(ehPorta(it.codigo)?'p:':'j:')+relStatus(it);
+let REL=null;
+function relCarregar(){
+  if(REL) return REL;
+  let s={}; try{ s=JSON.parse(localStorage.getItem('esq_rel2')||'{}'); }catch(_){}
+  REL={tipo:s.tipo!==undefined?s.tipo:FILTRO_TIPO, sit:s.sit||[], st:s.st||[], de:'', ate:'', busca:'', cols:s.cols||REL_COLS.filter(c=>c.on).map(c=>c.k)};
+  return REL;   // sit/st vazios = todos
+}
+function relSalvar(){ try{ const {tipo,sit,st,cols}=REL; localStorage.setItem('esq_rel2',JSON.stringify({tipo,sit,st,cols})); }catch(_){} }
+function relItens(sem){   // sem = filtro a ignorar (para as contagens dos botões)
+  const r=relCarregar(), b=r.busca.trim().toLowerCase();
+  return ITENS.filter(it=>!it.saldo && (!r.tipo||tipoEsq(it.codigo)===r.tipo)
+    && (sem==='sit'||!r.sit.length||r.sit.includes(it.c.sit))
+    && (sem==='st'||!r.st.length||r.st.includes(relStId(it)))
+    && (!r.de||(it.d1&&it.d1>=r.de)) && (!r.ate||(it.d1&&it.d1<=r.ate))
+    && (!b||(it.modulo+' '+it.codigo+' '+tipologia(it)).toLowerCase().includes(b)))
+    .sort((a,b)=>((a.d1||'9')<(b.d1||'9')?-1:(a.d1||'9')>(b.d1||'9')?1:0)||a.modulo.localeCompare(b.modulo)||(ehPorta(a.codigo)-ehPorta(b.codigo))||a.codigo.localeCompare(b.codigo)||((a.un||0)-(b.un||0)));
+}
+function relTroca(campo,v){ const r=relCarregar();
+  if(campo==='tipo'){ r.tipo=v; r.st=[]; }
+  else if(campo==='cols'){ const l=new Set(r.cols); l.has(v)?l.delete(v):l.add(v); r.cols=REL_COLS.map(c=>c.k).filter(k=>l.has(k)); }
+  else { const l=new Set(r[campo]); l.has(v)?l.delete(v):l.add(v); r[campo]=[...l]; }
+  relSalvar(); renderRel(); }
+function relLimpa(campo){ const r=relCarregar(); r[campo]=campo==='cols'?REL_COLS.filter(c=>c.on).map(c=>c.k):[]; relSalvar(); renderRel(); }
+function relCampo(campo,v,tudo){ relCarregar()[campo]=v; if(tudo) renderRel(); else relResumo(); }
+function relResumo(){
+  const its=relItens(), r=relCarregar(), el=document.getElementById('rel-n'); if(!el) return;
+  const n={atr:0,ate:0,dia:0,ok:0}; its.forEach(it=>n[it.c.sit]++);
+  el.innerHTML=`<b>${its.length}</b> esquadria(s) · ${SITS.filter(k=>n[k]).map(k=>`<span class="sit s-${k}">${n[k]} ${NOME_SIT[k].toLowerCase()}</span>`).join(' ')||''} · ${r.cols.length} coluna(s)`;
+  const b=document.getElementById('rel-ok'); if(b) b.disabled=!its.length||!r.cols.length;
+}
+function renderRel(){
+  const el=document.getElementById('rel'); if(!el) return;
+  const r=relCarregar(), defs=relStatusDefs().filter(d=>!r.tipo||d.t===r.tipo);
+  const cSt={}, cSit={}; relItens('st').forEach(it=>{ const k=relStId(it); cSt[k]=(cSt[k]||0)+1; }); relItens('sit').forEach(it=>cSit[it.c.sit]=(cSit[it.c.sit]||0)+1);
+  const chip=(campo,v,txt,n,on)=>`<button type="button" class="chip${on?' on':''}" onclick="relTroca('${campo}','${esc(v)}')">${txt}${n!==undefined?` <b>${n}</b>`:''}</button>`;
+  const limpa=(campo,txt)=>`<a href="#" class="rel-lp" onclick="relLimpa('${campo}');return false;">${txt}</a>`;
+  el.innerHTML=`<div class="pcard rel1">
+    <div class="rel-l"><span class="rel-r">Tipo</span>${[['','Todas'],['janela','Janelas'],['porta','Portas']].map(([v,t])=>chip('tipo',v,t,undefined,r.tipo===v)).join('')}
+      <span class="rel-r rel-r2">Data 1</span><input type="date" class="rel-in" value="${r.de}" onchange="relCampo('de',this.value,1)"> a <input type="date" class="rel-in" value="${r.ate}" onchange="relCampo('ate',this.value,1)">
+      <input class="rel-in rel-bx" placeholder="Módulo ou código (ex.: MI-1-1, JPF350)" value="${escH(r.busca)}" oninput="relCampo('busca',this.value)" onchange="relCampo('busca',this.value,1)"></div>
+    <div class="rel-l"><span class="rel-r">Status</span>${defs.filter(d=>cSt[d.id]).map(d=>chip('st',d.id,(d.t==='porta'&&!r.tipo?'Porta: ':'')+escH(d.rot),cSt[d.id],r.st.includes(d.id))).join('')}${r.st.length?limpa('st','todos'):'<span class="rel-dica">nenhum marcado = todos</span>'}</div>
+    <div class="rel-l"><span class="rel-r">Situação</span>${SITS.filter(k=>cSit[k]).map(k=>chip('sit',k,`<i class="rel-dot" style="background:${COR_SIT[k]}"></i>${NOME_SIT[k]}`,cSit[k],r.sit.includes(k))).join('')}${r.sit.length?limpa('sit','todas'):''}</div>
+    <div class="rel-l"><span class="rel-r">Colunas</span>${REL_COLS.map(c=>chip('cols',c.k,c.n,undefined,r.cols.includes(c.k))).join('')}${limpa('cols','padrão')}</div>
+    <div class="rel-pe"><span id="rel-n"></span><button class="btn" id="rel-ok" onclick="gerarRelatorio()">📥 Baixar Excel</button><span class="erro" id="rel-erro"></span></div>
+  </div>`;
+  relResumo();
+}
+function relFiltrosTxt(){
+  const r=relCarregar(), defs=relStatusDefs();
+  return ['Tipo: '+(r.tipo==='janela'?'janelas':r.tipo==='porta'?'portas':'todas'),
+    'Status: '+(r.st.length?defs.filter(d=>r.st.includes(d.id)).map(d=>(d.t==='porta'?'porta: ':'')+d.rot).join(', '):'todos'),
+    'Situação: '+(r.sit.length?r.sit.map(k=>NOME_SIT[k].toLowerCase()).join(', '):'todas'),
+    (r.de||r.ate)?'Data 1: '+(r.de?BRc(r.de):'…')+' a '+(r.ate?BRc(r.ate):'…'):'', r.busca?'Busca: '+r.busca:''].filter(Boolean).join(' · ');
+}
+async function gerarRelatorio(){
+  const its=relItens(), r=relCarregar(), btn=document.getElementById('rel-ok'), err=document.getElementById('rel-erro');
+  if(!its.length) return; btn.disabled=true; const txt=btn.textContent; btn.textContent='Gerando...'; err.textContent='';
+  try{
+    const X=await carregarXlsx(), wb=X.utils.book_new(), usu=sessionStorage.getItem('esq_nome')||sessionStorage.getItem('esq_user')||'';
+    const topo=[['Gerado em '+BRc(HOJE)+(usu?' por '+usu:'')+' · '+its.length+' esquadria(s)'],['Filtros: '+relFiltrosTxt()],[]];
+    const cnt=l=>{ const n={atr:0,ate:0,dia:0,ok:0}; l.forEach(it=>n[it.c.sit]++); return [n.atr,n.ate,n.dia,n.ok,l.length]; };
+    // Resumo: status × situação
+    const lin=[]; ['janela','porta'].forEach(t=>{ const lt=its.filter(it=>(t==='porta')===ehPorta(it.codigo)); if(!lt.length) return;
+      relStatusDefs().filter(d=>d.t===t).forEach(d=>{ const l=lt.filter(it=>relStatus(it)===d.rot); if(l.length) lin.push([(t==='porta'?'Porta: ':'')+d.rot,...cnt(l)]); }); });
+    const w1=X.utils.aoa_to_sheet([['RESUMO — ESQUADRIAS'],...topo,['Status (próxima etapa)','Atrasadas','Atenção','Em dia','Concluídas','Total'],...lin,[],['TOTAL',...cnt(its)]]);
+    w1['!cols']=[{wch:40},{wch:11},{wch:9},{wch:9},{wch:11},{wch:8}];
+    // Detalhe
+    const cs=REL_COLS.filter(c=>r.cols.includes(c.k));
+    const w2=X.utils.aoa_to_sheet([['DETALHE — ESQUADRIAS'],...topo,cs.map(c=>c.x),...its.map(it=>cs.map(c=>{ const v=c.v(it); return v===undefined||v===null?'':v; }))]);
+    w2['!cols']=cs.map(c=>({wch:c.w})); w2['!autofilter']={ref:X.utils.encode_range({s:{r:4,c:0},e:{r:4+its.length,c:cs.length-1}})};
+    X.utils.book_append_sheet(wb,w1,'Resumo'); X.utils.book_append_sheet(wb,w2,'Detalhe');
+    X.writeFile(wb,`relatorio_esquadrias_${HOJE}.xlsx`);
+  }catch(e){ err.textContent='Não foi possível gerar o Excel: '+e.message; }
+  btn.textContent=txt; btn.disabled=false;
 }
 
 /* ===== aba Parâmetros: dias úteis de cada etapa (gravados na planilha, aba Parametros; só o master altera) ===== */
@@ -1596,8 +1710,8 @@ function renderSaldo(){
 function salvarCap(){ try{ ['cap-mont','cap-pint','cap-acess','cap-rec'].forEach(id=>localStorage.setItem('esq_'+id,document.getElementById(id).value)); }catch(_){} }
 function lerCap(){ try{ ['cap-mont','cap-pint','cap-acess','cap-rec'].forEach(id=>{ const v=localStorage.getItem('esq_'+id); if(v) document.getElementById(id).value=v; }); }catch(_){} }
 function trocarAba(a){ ABA=a; document.querySelectorAll('.aba').forEach(b=>b.classList.toggle('on',b.dataset.aba===a));
-  ['geral','lista','carga','saldo','param'].forEach(x=>document.getElementById('pg-'+x).style.display=a===x?'block':'none');
-  if(a==='param') renderParam(); if(a==='carga') renderCarga(); if(a==='saldo') renderSaldo(); if(a==='geral') renderGeral(); atualizarBarra(); }
+  ['geral','lista','carga','saldo','param','rel'].forEach(x=>document.getElementById('pg-'+x).style.display=a===x?'block':'none');
+  if(a==='param') renderParam(); if(a==='rel') renderRel(); if(a==='carga') renderCarga(); if(a==='saldo') renderSaldo(); if(a==='geral') renderGeral(); atualizarBarra(); }
 
 /* ===== seleção e apontamento ===== */
 function sel(ch,on){ on?SEL.add(ch):SEL.delete(ch); atualizarBarra(); }
