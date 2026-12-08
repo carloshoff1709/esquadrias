@@ -260,7 +260,7 @@ As esquadrias saem das colunas de lista suspensa:
 - em **todos os downloads em Excel**, o código sai como **tipologia**, escrito igual à lista suspensa (ex.: `JPF350-M10`, `PF151-e-M10`). Isso vale para:
   - itens sem pedido (compras): "Resumo por código" e "Por módulo";
   - Programa de montagem;
-  - romaneio para pintura, incluindo o "Total por tipo";
+  - romaneio para pintura (só o total por tipo);
   - sequência para o fornecedor, incluindo o "Por semana".
 
 O mesmo código com marcos diferentes fica em linhas separadas (ex.: `JPF350-M10` e `JPF350-M12`). Sai só o código, sem marco, quando a linha ainda vem da coluna Esquadria antiga, que não informa o marco, e nas unidades de saldo da OC, porque a OC também não informa.
@@ -383,10 +383,11 @@ Botão **🎨 Romaneio p/ pintura** no Programa de montagem (Visão geral) e na 
 
 - **Seleção e data:** desmarque os módulos que não vão nesta carga e escolha a data de envio.
 - **Marcar como enviadas** (apontador/admin): opcional. Grava *Enviada p/ pintura* nas selecionadas, com a data escolhida, logo depois de gerar o Excel.
-- **Aba "Romaneio" do Excel:**
-  - **Cabeçalho:** data de envio, quantidade, área total, peso estimado e a especificação de pintura do caderno R02 (primer W-POXI CVP 315 · acabamento PU HPA 501 RAL 7033).
-  - **Tabela por módulo e código:** Data 1, *pintura pronta até* (= prazo da pintura: Data 1 menos os dias de acessórios), descrição, medidas, área, peso, data da montagem, complemento e uma coluna *Conferido (✓)*.
-- **Aba "Total por tipo":** soma por tipo de esquadria (janela, grade fixa, visor, tela). Dentro de cada tipo, a quantidade, a área e o peso por código, com subtotal por tipo e total geral.
+- **Excel (uma aba, "Romaneio"): só o total por tipo.**
+  - **Cabeçalho:** data de envio, quantidade de janelas e de módulos, área total e peso estimado.
+  - **Tabela:** por tipo de esquadria (janela, grade fixa, visor, tela) e, dentro de cada tipo, por código: código CIGAM, descrição, quantidade, área, peso e os módulos. Subtotal por tipo e total geral.
+  - **No fim:** a especificação de pintura do caderno R02 (primer W-POXI CVP 315 · acabamento PU HPA 501 RAL 7033) e as observações.
+  - A lista por módulo (Data 1, pintura pronta até, montada em, conferido) saiu do Excel. Os módulos continuam na coluna *Módulos* de cada código.
 - **Medidas e peso:** vêm do caderno R02 por código. O peso é a média do caderno para o código e varia com a espessura do marco, por isso aparece como estimado.
 
 ## Sequência de produção para o fornecedor de chaparia
@@ -429,6 +430,7 @@ O Excel **Baixar itens sem pedido** traz a coluna **Código CIGAM** ao lado da t
 - Na porta, o lado é ignorado na comparação (`PF151-e-M10` = `PF151E-M10`). Uma linha sem o lado (`PF151-M10`) vale para os dois lados.
 - No fim do "Resumo por código", o Excel lista as tipologias ainda **sem código CIGAM**.
 - A aba **📋 Relatório** também tem a coluna opcional **Código CIGAM**.
+- O **🎨 Romaneio p/ pintura** mostra o código CIGAM ao lado de cada tipologia, na tela e no Excel. Se faltar algum, o Excel lista as tipologias sem código nas observações.
 
 ## Complementos a comprar (Excel)
 

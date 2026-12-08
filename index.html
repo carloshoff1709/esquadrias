@@ -361,6 +361,7 @@ button.ve{font-family:inherit;border:1px solid transparent;cursor:pointer;} butt
 .cc-t[data-g]{cursor:pointer;border-bottom:1px dotted #98A2B3;} .cc-t[data-g]:hover{color:#1F4E8C;}
 .cardg.st .cc-x div{font-size:10.5px;} .cardg.st .cc-x b{font-weight:600;font-size:10.5px;line-height:1.25;}
 /* romaneio para pintura */
+.rom-cig{font-size:10.5px;color:#475467;background:#F2F4F7;border-radius:4px;padding:0 4px;margin-left:2px;font-variant-numeric:tabular-nums;}
 .modal.rom{max-width:860px;}
 .rom-lista{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px;}
 .modal .rom-g{display:grid;grid-template-columns:22px 110px 1fr auto auto;gap:10px;align-items:center;padding:8px 12px;margin:0;border-bottom:1px solid #F2F4F7;cursor:pointer;font-size:12.5px;font-weight:400;color:var(--txt);}
@@ -1471,11 +1472,11 @@ function abrirRomaneio(){
   ROM_GRUPOS=Object.values(g);
   const pode=podeApontar();
   const area=l=>l.reduce((s,it)=>{ const d=dimCad(it.codigo); return s+(d?d[0]*d[1]/10000:0); },0);
-  const linhas=ROM_GRUPOS.map((gr,i)=>{ const cods={}; gr.its.forEach(it=>cods[it.codigo]=(cods[it.codigo]||0)+1);
+  const linhas=ROM_GRUPOS.map((gr,i)=>{ const cods={}; gr.its.forEach(it=>{ const k=tipologia(it); (cods[k]=cods[k]||{n:0,cig:codCigam(it)}).n++; });
     const pz=gr.its[0].c.prazos.env_pintura, f=difUteis(HOJE,pz);
     return `<label class="rom-g"><input type="checkbox" checked data-i="${i}" onchange="romResumo()">
       <span class="rom-m"><b>${escH(gr.mod)}</b><small>Data 1 ${BR(gr.d1)}</small></span>
-      <span class="rom-c">${Object.entries(cods).map(([k,n])=>`<span>${n>1?n+'× ':''}${escH(k)}</span>`).join('')}</span>
+      <span class="rom-c">${Object.entries(cods).map(([k,x])=>`<span>${x.n>1?x.n+'× ':''}${escH(k)}${x.cig?` <small class="rom-cig" title="Código CIGAM">${escH(x.cig)}</small>`:''}</span>`).join('')}</span>
       <span class="rom-p">enviar até <b>${BR(pz)}</b> ${quandoTag(f)}</span>
       <span class="rom-a">${gr.its.length} un. · ${area(gr.its).toFixed(2).replace('.',',')} m²</span></label>`; }).join('');
   const ov=document.createElement('div'); ov.className='overlay'; ov.id='ov-rom'; ov.onclick=e=>{ if(e.target===ov) fecharOv('ov-rom'); };
@@ -1516,35 +1517,30 @@ async function gerarRomaneio(){
     let qt=0,at=0,pt=0;
     const corpo=lin.map(x=>{ const [L,A,P,nome]=x.d, au=L&&A?r2(L*A/10000):null, ar=au!=null?r2(au*x.q):null, pr=P?r1(P*x.q):null;
       qt+=x.q; at+=ar||0; pt+=pr||0; at=r2(at); pt=r1(pt);
-      return [x.it.modulo,BRc(x.it.d1),BRc(x.it.c.prazos.pintada||x.it.d1),tipologia(x.it),nome||((PROJETOS[cod(x.it)]||[])[1]||'(código fora do caderno R02)'),x.q,L,A,au,ar,P,pr,BRc(x.mont),comp(x.it),'']; });
-    const cab=['Módulo','Data 1 (entrega)','Pintura pronta até','Esquadria (tipologia)','Descrição (caderno R02)','Qtd.','Largura (cm)','Altura (cm)','Área un. (m²)','Área total (m²)','Peso un. estimado (kg)','Peso total estimado (kg)','Montada em','Complemento (vidro/policarbonato/tela)','Conferido (✓)'];
-    const topo=[['ROMANEIO DE ENVIO PARA PINTURA — ESQUADRIAS'],[],
-      ['Data de envio',BRc(data)],['Gerado em',BRc(HOJE)+(usu?' por '+usu:'')],['Janelas',qt],['Módulos',new Set(its.map(it=>it.modulo+'§'+it.d1)).size],
-      ['Área total (m²)',r2(at)],['Peso total estimado (kg)',pt],[],
-      ['Especificação de pintura (caderno de esquadrias R02)'],...TINTA_CAD,[],cab];
-    const linhaCab=topo.length;   // índice (0) da linha de cabeçalho da tabela
-    const aoa=topo.concat(corpo,[[],['TOTAL','','','','',qt,'','','',r2(at),'',pt]],[[],
-      ['Observações'],['Pintura pronta até = prazo da etapa "Pintura concluída" (Data 1 menos os dias de montagem de acessórios, para janela com complemento).'],
-      ['Medidas e peso por código do caderno de esquadrias R02. O peso é a média do caderno para o código e varia com a espessura do batente/marco — use como estimativa.']]);
-    const ws=X.utils.aoa_to_sheet(aoa);
-    ws['!cols']=[{wch:12},{wch:12},{wch:12},{wch:16},{wch:48},{wch:6},{wch:9},{wch:9},{wch:10},{wch:11},{wch:12},{wch:13},{wch:11},{wch:34},{wch:11}];
-    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:8}}];
-    ws['!autofilter']={ref:X.utils.encode_range({s:{r:linhaCab,c:0},e:{r:linhaCab+corpo.length,c:cab.length-1}})};
-    // total por tipo de esquadria (família) e, dentro dele, por código — com subtotais e total geral
+      return [x.it.modulo,BRc(x.it.d1),BRc(x.it.c.prazos.pintada||x.it.d1),tipologia(x.it),codCigam(x.it),nome||((PROJETOS[cod(x.it)]||[])[1]||'(código fora do caderno R02)'),x.q,L,A,au,ar,P,pr,BRc(x.mont),comp(x.it),'']; });
+    const semCig=[...new Set(lin.filter(x=>!codCigam(x.it)).map(x=>tipologia(x.it)))];
+    // o romaneio traz só o total por tipo de esquadria (família) e, dentro dele, por código — com subtotais e total geral
     const FAM=[['Janela',/^J[A-Z]*\d/],['Grade fixa',/^G[A-Z]*\d/],['Visor',/^V[A-Z]*\d/],['Tela',/^TE\d/]];
     const famDe=c=>{ const f=FAM.find(([,re])=>re.test(c)); return f?f[0]:'Outros'; };
     const ORD=FAM.map(f=>f[0]).concat('Outros');
-    const rc={}; lin.forEach(x=>{ const k=tipologia(x.it); const y=rc[k]=rc[k]||{k,c:k,fam:famDe(cod(x.it)),nome:x.d[3]||'',q:0,a:0,p:0,dim:!!(x.d[0]&&x.d[1]),mods:{}};
+    const rc={}; lin.forEach(x=>{ const k=tipologia(x.it); const y=rc[k]=rc[k]||{k,c:k,cig:codCigam(x.it),fam:famDe(cod(x.it)),nome:x.d[3]||'',q:0,a:0,p:0,dim:!!(x.d[0]&&x.d[1]),mods:{}};
       y.q+=x.q; y.a+=x.d[0]&&x.d[1]?x.d[0]*x.d[1]/10000*x.q:0; y.p+=x.d[2]?x.d[2]*x.q:0; y.mods[x.it.modulo]=(y.mods[x.it.modulo]||0)+x.q; });
-    const res=[['TOTAL POR TIPO DE ESQUADRIA — romaneio de envio para pintura de '+BRc(data)],[],
-      ['Tipo','Código (tipologia)','Descrição (caderno R02)','Qtd.','Área total (m²)','Peso total estimado (kg)','Módulos']];
+    const cab=['Tipo','Código (tipologia)','Código CIGAM','Descrição (caderno R02)','Qtd.','Área total (m²)','Peso total estimado (kg)','Módulos'];
+    const tab=[];
     ORD.forEach(f=>{ const ys=Object.values(rc).filter(y=>y.fam===f).sort((a,b)=>a.k.localeCompare(b.k)); if(!ys.length) return;
-      ys.forEach(y=>res.push([f,y.c,y.nome||'(código fora do caderno R02)',y.q,y.dim?r2(y.a):null,y.p?r1(y.p):null,Object.entries(y.mods).map(([m,n])=>n>1?`${m} ×${n}`:m).join(', ')]));
-      res.push(['Subtotal '+f,'','',ys.reduce((s,y)=>s+y.q,0),r2(ys.reduce((s,y)=>s+(y.dim?y.a:0),0)),r1(ys.reduce((s,y)=>s+y.p,0))||null,'']); res.push([]); });
-    res.push(['TOTAL GERAL','','',qt,r2(at),pt,'']);
-    const ws2=X.utils.aoa_to_sheet(res); ws2['!cols']=[{wch:18},{wch:16},{wch:48},{wch:6},{wch:12},{wch:14},{wch:50}];
-    ws2['!merges']=[{s:{r:0,c:0},e:{r:0,c:6}}];
-    const wb=X.utils.book_new(); X.utils.book_append_sheet(wb,ws,'Romaneio'); X.utils.book_append_sheet(wb,ws2,'Total por tipo');
+      ys.forEach(y=>tab.push([f,y.c,y.cig,y.nome||'(código fora do caderno R02)',y.q,y.dim?r2(y.a):null,y.p?r1(y.p):null,Object.entries(y.mods).map(([m,n])=>n>1?`${m} ×${n}`:m).join(', ')]));
+      tab.push(['Subtotal '+f,'','','',ys.reduce((s,y)=>s+y.q,0),r2(ys.reduce((s,y)=>s+(y.dim?y.a:0),0)),r1(ys.reduce((s,y)=>s+y.p,0))||null,'']); tab.push([]); });
+    tab.push(['TOTAL GERAL','','','',qt,r2(at),pt,'']);
+    const topo=[['ROMANEIO DE ENVIO PARA PINTURA — ESQUADRIAS (total por tipo)'],[],
+      ['Data de envio',BRc(data)],['Gerado em',BRc(HOJE)+(usu?' por '+usu:'')],['Janelas',qt],['Módulos',new Set(its.map(it=>it.modulo+'§'+it.d1)).size],
+      ['Área total (m²)',r2(at)],['Peso total estimado (kg)',pt],[],cab];
+    const aoa=topo.concat(tab,[[],['Especificação de pintura (caderno de esquadrias R02)'],...TINTA_CAD,[],
+      ['Observações'],['Medidas e peso por código do caderno de esquadrias R02. O peso é a média do caderno para o código e varia com a espessura do batente/marco — use como estimativa.']],
+      semCig.length?[[`Sem código CIGAM (${semCig.length}): ${semCig.join(', ')} — preencha na aba Codigos_CIGAM da planilha.`]]:[]);
+    const ws=X.utils.aoa_to_sheet(aoa);
+    ws['!cols']=[{wch:18},{wch:16},{wch:14},{wch:48},{wch:6},{wch:12},{wch:14},{wch:50}];
+    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:7}}];
+    const wb=X.utils.book_new(); X.utils.book_append_sheet(wb,ws,'Romaneio');
     X.writeFile(wb,`romaneio_pintura_${data}.xlsx`);
     if(marcar){
       btn.textContent='Marcando como enviadas...';
