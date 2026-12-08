@@ -597,7 +597,7 @@ async function api(params){ try{ return await jsonp(params); }catch(_){}
 async function apiPost(params){ try{ const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:params}); if(r.ok) return JSON.parse(await r.text()); }catch(_){} return await api(params); }
 
 /* ===== estado ===== */
-let ITENS=[]; let SALDOS=[];
+let ITENS=[]; let SALDOS=[]; let CIGAM={};
 /* Portas x Janelas (como nas tabelas do caderno: portas = PF, PC, PGF, POF, PM; janelas = JPF, JVF, VPF, GLF, GF, GPF, VBF, TE) */
 let FILTRO_TIPO=''; try{ FILTRO_TIPO=localStorage.getItem('esq_tipo')||''; }catch(_){}
 function tipoEsq(cod){ const m=String(cod||'').toUpperCase().match(/[A-Z]+/); const f=m?m[0]:''; return /^P/.test(f)?'porta':(f?'janela':''); }
@@ -674,14 +674,14 @@ async function carregar(){
   if(!sessionStorage.getItem('esq_user')){ mostrarTelaLogin(); return; }
   const r=await apiPost('action=esq_listar&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||''));
   if(r&&r.login){ sair(); return; }
-  const VERSAO_MIN='2026-12-08.1'; const av0=document.getElementById('aviso-versao');
+  const VERSAO_MIN='2026-12-08.2'; const av0=document.getElementById('aviso-versao');
   if(r&&r.ok&&(!r.versao||r.versao<VERSAO_MIN)){ av0.style.display='block'; av0.innerHTML='<b>⚠ O Apps Script publicado está desatualizado</b> (versão '+(r.versao||'antiga')+'). Saldo de OC, complemento recebido e outras funções não vão funcionar. Cole o Code.gs novo e publique uma <b>Nova versão</b> em Implantar → Gerenciar implantações.'; }
   else av0.style.display='none';
   if(!r||!r.ok){ document.getElementById('status').textContent='Não foi possível ler a programação: '+((r&&r.erro)||'sem resposta do servidor')+'.'; return; }
   (r.feriados||[]).forEach(f=>FERIADOS.add(f));
   if(r.parametros){ PARAM={...PARAM_PADRAO,...r.parametros}; PARAM_INFO=r.param_info||null; montarEtapas(); }
   ITENS=r.itens.map(it=>({...it}));
-  SALDOS=r.saldos||[];
+  SALDOS=r.saldos||[]; CIGAM=r.cigam||{};
   const auto=r.consumidos_auto||[];
   if(auto.length){ const g={}; auto.forEach(a=>{ const k='OC '+a.oc; (g[k]=g[k]||[]).push(a.modulo+' '+a.codigo); });
     setTimeout(()=>{ document.getElementById('status').innerHTML='✅ <b>'+auto.length+' esquadria(s)</b> receberam pedido automaticamente do saldo: '+Object.entries(g).map(([k,v])=>k+' → '+v.join(', ')).join(' · '); },0); }
@@ -728,6 +728,7 @@ const REL_COLS=[   // n = nome no botão; x = cabeçalho no Excel
   {k:'modulo',n:'Módulo',x:'Módulo',w:12,on:1,v:it=>it.modulo},
   {k:'d1',n:'Data 1',x:'Data 1',w:11,on:1,v:it=>it.d1?BRc(it.d1):''},
   {k:'tipologia',n:'Tipologia',x:'Tipologia (código-marco)',w:16,on:1,v:it=>tipologia(it)},
+  {k:'cigam',n:'Código CIGAM',x:'Código CIGAM',w:14,v:it=>codCigam(it)},
   {k:'desc',n:'Descrição',x:'Descrição (caderno R02)',w:44,v:it=>{ const d=dimCad(it.codigo); return (d&&d[3])||((PROJETOS[chaveProjeto(it.codigo)]||[])[1])||''; }},
   {k:'status',n:'Status',x:'Status (próxima etapa)',w:30,on:1,v:it=>relStatus(it)},
   {k:'sit',n:'Situação',x:'Situação',w:11,on:1,v:it=>SIT1[it.c.sit]||''},
@@ -1876,6 +1877,13 @@ function pvZoom(d){ PV.zoom=Math.min(4,Math.max(0.5,PV.zoom+d)); pvDesenhar(); }
 
 const COMPLEMENTOS={"PF175E":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"PF250D":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"PF257":[["policarbonato","Policarbonato 4mm","POLICARBONATO CRISTAL 4mm"]],"PF151D":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"PF151E":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"PF152D":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"PF152E":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"PF153D":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"PF153E":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"PF158D":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"PF158E":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"PF159D":[["vidro","Vidro laminado 10mm (5mm laminado + 5mm temperado)","VIDRO LAMINADO e=10mm (LAMINADO 5mm + TEMPERADO 5mm)"]],"PF159E":[["vidro","Vidro laminado 10mm (5mm laminado + 5mm temperado)","VIDRO LAMINADO e=10mm (LAMINADO 5mm + TEMPERADO 5mm)"]],"PF160E":[["vidro","Vidro laminado 10mm (5mm laminado + 5mm temperado)","VIDRO LAMINADO e=10mm (LAMINADO 5mm + TEMPERADO 5mm)"]],"PF268D":[["policarbonato","Policarbonato 4mm (visor)","VISOR COM POLICARBONATO 4mm"]],"POF250":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF477E":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF160D":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"GLF459":[["vidro","Vidro laminado 10mm (5mm laminado + 5mm temperado)","VIDRO LAMINADO e=10mm (LAMINADO 5mm + TEMPERADO 5mm)"]],"GLF461":[["vidro","Vidro laminado 10mm (5mm laminado + 5mm temperado)","VIDRO LAMINADO e=10mm (LAMINADO 5mm + TEMPERADO 5mm)"]],"GPF453":[["policarbonato","Policarbonato 4mm c/ película insulfilm","POLICARBONATO 4mm C/ PELÍCULA INSULFIM"]],"JPF350":[["policarbonato","Policarbonato compacto cristal 4mm","POLICARBONATO COMPACTO CRISTAL 4mm"]],"JPF352":[["policarbonato","Policarbonato compacto cristal 4mm","POLICARBONATO COMPACTO CRISTAL 4mm"]],"JPF354":[["policarbonato","Policarbonato compacto cristal 4mm","POLICARBONATO COMPACTO CRISTAL 4mm"]],"JPF355":[["policarbonato","Policarbonato compacto cristal 4mm","POLICARBONATO COMPACTO CRISTAL 4mm"]],"JVF303":[["vidro","Vidro comum incolor 6mm","VIDRO COMUM INCOLOR 6mm"]],"JPF356":[["policarbonato","Policarbonato compacto cristal 4mm","POLICARBONATO COMPACTO CRISTAL 4mm"]],"GLF462":[["vidro","Vidro laminado 10mm (5mm laminado + 5mm temperado)","VIDRO LAMINADO e=10mm (LAMINADO 5mm + TEMPERADO 5mm)"]],"JVF301":[["vidro","Vidro comum incolor 6mm","VIDRO COMUM INCOLOR 6mm"]],"JVF302":[["vidro","Vidro comum incolor 6mm","VIDRO COMUM INCOLOR 6mm"]],"JVF304":[["vidro","Vidro comum incolor 6mm","VIDRO COMUM INCOLOR 6mm"]],"JVF307":[["vidro","Vidro comum incolor 6mm","VIDRO COMUM INCOLOR 6mm"]],"TE05":[["tela","Tela mosquiteiro aço galvanizado #14","TELA TIPO MOSQUITEIRO DE AÇO GALVANIZADO #14 FIO"]],"TE09":[["tela","Tela mosquiteiro aço galvanizado #14","TELA TIPO MOSQUETEIRO DE AÇO GALVANIZADO #14"]],"TE10":[["tela","Tela mosquiteiro aço galvanizado #14","TELA TIPO MOSQUETEIRO DE AÇO GALVANIZADO #14"]],"VBF451":[["vidro_blindado","Vidro blindado 38mm (NBR 15000)","VIDRO BLINDADO e=38mm"]],"VBF457":[["vidro_blindado","Vidro blindado 38mm (NBR 15000)","VIDRO BLINDADO e=38mm"]],"VBF458":[["vidro_blindado","Vidro blindado 38mm (NBR 15000)","VIDRO BLINDADO e=38mm"]],"VBF459":[["vidro_blindado","Vidro blindado 38mm (NBR 15000)","VIDRO BLINDADO e=38mm"]],"VPF452":[["policarbonato","Policarbonato translúcido 12mm","POLICARBONATO TRANSLÚCIDO (e=12mm)"]],"POF151D":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF151E":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF159E":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF159D":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF256":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF452D":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF473D":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF473E":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF475D":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]],"POF475E":[["tela","Tela Otis malha 1\" fio 12","TELA TIPO OTIS MALHA 1\", FIO 12"]]};
 
+/* código CIGAM por tipologia (aba Codigos_CIGAM da planilha). Procura: código-marco, código, e (porta) sem o lado */
+const cigamKey=t=>String(t||'').toUpperCase().replace(/\s+/g,'').replace(/(\d)-([DE])(?=-|$)/,'$1$2');
+function cigamDe(cod,marco){ const c=cigamKey(cod), s=c.replace(/[DE]$/,''), m=marco?'-'+String(marco).toUpperCase():'';
+  for(const k of [c+m,c,s+m,s]){ const x=CIGAM[k]; if(x&&x.cod) return x.cod; } return ''; }
+const codCigam=it=>cigamDe(it.codigo,it.marco);
+// tipologia de uma linha da OC: código do insumo + marco escrito na descrição ("- M10")
+function tipologiaOC(r){ const m=String(r.desc||'').match(/\bM\s?(\d{1,2})\b/i); return r.codigo+(m?'-M'+(+m[1]):''); }
 // tipologia como na lista suspensa: código + marco (ex.: JPF350-M10, PF151-e-M10); sem marco informado, só o código
 function tipologia(it){ const c=String(it.codigo||'').trim().replace(/^[A-Za-z]+/,m=>m.toUpperCase()); return c+(it.marco?'-'+it.marco:''); }
 
@@ -1953,21 +1961,23 @@ async function baixarSemPedido(){
     const dt=s=>s?BRc(s):'';
     // aba 1: resumo por código
     const g={};
-    lista.forEach(it=>{ const k=tipologia(it), c=cod(it); const x=g[k]=g[k]||{k,tipo:ehPorta(it.codigo)?'Porta':'Janela',desc:((DIM_CAD[c]||[])[3])||(PROJETOS[c]||[])[1]||'',qtd:0,mods:{},prazo:'',comp:comp(it)};
+    lista.forEach(it=>{ const k=tipologia(it), c=cod(it); const x=g[k]=g[k]||{k,cig:codCigam(it),tipo:ehPorta(it.codigo)?'Porta':'Janela',desc:((DIM_CAD[c]||[])[3])||(PROJETOS[c]||[])[1]||'',qtd:0,mods:{},prazo:'',comp:comp(it)};
       x.qtd++; x.mods[it.modulo]=(x.mods[it.modulo]||0)+1; const p=it.c.prazos.solicitada; if(p&&(!x.prazo||p<x.prazo)) x.prazo=p; });
-    const resumo=[['Código (tipologia)','Tipo','Descrição (caderno)','Qtd. total','Para os módulos','Prazo do pedido mais cedo','Complemento a comprar']]
-      .concat(Object.values(g).sort((a,b)=>(a.prazo||'9')<(b.prazo||'9')?-1:1).map(x=>[x.k,x.tipo,x.desc,x.qtd,Object.entries(x.mods).map(([m,n])=>n>1?`${m} ×${n}`:m).join(', '),dt(x.prazo),x.comp]));
-    resumo.push([]); resumo.push(['TOTAL','','',lista.length]);
+    const resumo=[['Código (tipologia)','Código CIGAM','Tipo','Descrição (caderno)','Qtd. total','Para os módulos','Prazo do pedido mais cedo','Complemento a comprar']]
+      .concat(Object.values(g).sort((a,b)=>(a.prazo||'9')<(b.prazo||'9')?-1:1).map(x=>[x.k,x.cig,x.tipo,x.desc,x.qtd,Object.entries(x.mods).map(([m,n])=>n>1?`${m} ×${n}`:m).join(', '),dt(x.prazo),x.comp]));
+    resumo.push([]); resumo.push(['TOTAL','','','',lista.length]);
+    const semCig=Object.values(g).filter(x=>!x.cig).map(x=>x.k);
+    if(semCig.length) resumo.push([],[`Sem código CIGAM (${semCig.length}): ${semCig.join(', ')} — preencha uma vez na aba Codigos_CIGAM da planilha`]);
     // aba 2: por módulo
     const gm={};
     lista.forEach(it=>{ const k=it.modulo+'§'+(it.d1||'')+'§'+tipologia(it); const x=gm[k]=gm[k]||{it,qtd:0}; x.qtd++; });
-    const pormod=[['Módulo','Data 1','Código (tipologia)','Tipo','Qtd.','Prazo do pedido (SC/chaparia)','Prazo de recebimento','Situação do pedido','Observação','Complemento a comprar']]
+    const pormod=[['Módulo','Data 1','Código (tipologia)','Código CIGAM','Tipo','Qtd.','Prazo do pedido (SC/chaparia)','Prazo de recebimento','Situação do pedido','Observação','Complemento a comprar']]
       .concat(Object.values(gm).map(({it,qtd})=>{ const porta=ehPorta(it.codigo);
-        return [it.modulo,dt(it.d1),tipologia(it),porta?'Porta':'Janela',qtd,dt(it.c.prazos.solicitada),dt(porta?it.c.prazos.env_pintura:it.c.prazos.recebida),sit(it),(it.status||{}).solicitada&&porta?'SC já emitida em '+dt(it.status.solicitada):'',comp(it)]; }));
+        return [it.modulo,dt(it.d1),tipologia(it),codCigam(it),porta?'Porta':'Janela',qtd,dt(it.c.prazos.solicitada),dt(porta?it.c.prazos.env_pintura:it.c.prazos.recebida),sit(it),(it.status||{}).solicitada&&porta?'SC já emitida em '+dt(it.status.solicitada):'',comp(it)]; }));
     const wb=X.utils.book_new();
-    const ws1=X.utils.aoa_to_sheet(resumo); ws1['!cols']=[{wch:15},{wch:8},{wch:52},{wch:9},{wch:60},{wch:14},{wch:46}];
-    const ws2=X.utils.aoa_to_sheet(pormod); ws2['!cols']=[{wch:12},{wch:11},{wch:15},{wch:8},{wch:6},{wch:16},{wch:16},{wch:18},{wch:24},{wch:46}];
-    ws1['!autofilter']={ref:'A1:G1'}; ws2['!autofilter']={ref:'A1:J1'};
+    const ws1=X.utils.aoa_to_sheet(resumo); ws1['!cols']=[{wch:15},{wch:14},{wch:8},{wch:52},{wch:9},{wch:60},{wch:14},{wch:46}];
+    const ws2=X.utils.aoa_to_sheet(pormod); ws2['!cols']=[{wch:12},{wch:11},{wch:15},{wch:14},{wch:8},{wch:6},{wch:16},{wch:16},{wch:18},{wch:24},{wch:46}];
+    ws1['!autofilter']={ref:'A1:H1'}; ws2['!autofilter']={ref:'A1:K1'};
     X.utils.book_append_sheet(wb,ws1,'Resumo por código'); X.utils.book_append_sheet(wb,ws2,'Por módulo');
     const tipo=FILTRO_TIPO==='porta'?'portas':FILTRO_TIPO==='janela'?'janelas':'esquadrias';
     X.writeFile(wb,`${tipo}_sem_pedido_${HOJE}.xlsx`);
@@ -2127,6 +2137,8 @@ function montarPreviaOC(){
     ${totAloc?`<div class="okbox">${totAloc} esquadria(s) vão ficar como <b>Chaparia solicitada</b> em ${BRc(oc.data)}, na ordem da data de montagem.</div>`:''}
     ${totSobra?`<div class="alerta" style="background:#FFF1D6;color:#7A4A00">${totSobra} unidade(s) não têm esquadria na programação agora e ficam como <b>saldo da OC</b>: ${oc.dist.filter(r=>r.sobra>0&&r.codigo).map(r=>`<b>${r.codigo}</b> ${r.sobra}`).join(' · ')}. Quando o PCP incluir módulos com esses códigos, o saldo é usado automaticamente.</div>`:''}
     ${(()=>{ const g=resumoComplementos(oc.dist.filter(r=>r.codigo&&!r.fora).map(r=>[r.codigo,r.qtd])); return Object.keys(g).length?`<div class="alerta" style="background:#E3F0FB;color:#123F6B"><b>Itens complementares para o setor de compras</b> (não fazem parte desta OC de chaparia; quantidade = esquadrias):<br>${htmlResumoComplementos(g)}<br><span style="font-size:11px">Medidas e quantidade de placas por esquadria: ver 📐 projeto.</span></div>`:''; })()}
+    ${(()=>{ const v={}; oc.dist.filter(r=>r.codigo&&!r.fora&&/^\d{4,}$/.test(r.insumo||'')).forEach(r=>{ const t=tipologiaOC(r), k=cigamKey(t); if(!(CIGAM[k]&&CIGAM[k].cod)&&!v[k]) v[k]=`<b>${escH(t)}</b> = ${escH(r.insumo)}`; });
+      const l=Object.values(v); return l.length?`<div class="alerta" style="background:#F2F4F7;color:#344054"><b>Código CIGAM</b> — ainda em branco na planilha; será guardado com o insumo desta OC: ${l.join(' · ')}</div>`:''; })()}
     <table class="tab-oc"><tr><th title="Importar este item">Importar</th><th>Código</th><th>Insumo na OC</th><th>Qtd.</th>${temJa?'<th>Já usadas</th>':''}${temVinc?'<th>Vinculadas</th>':''}<th>Distribuídas agora</th><th>Saldo</th></tr>${linhasIns}</table>
     ${linhasManuais?`<div style="font-size:13px;font-weight:700;margin-top:8px">Marcadas à mão, sem OC — vincular a esta OC?</div>
       <div style="font-size:11px;color:#6B7280">Marcadas = contam como parte desta OC (não geram saldo a mais). Desmarque as que não são deste pedido.${excesso.length?` A quantidade da OC já foi atingida em ${excesso.join(', ')}: as demais não podem ser vinculadas.`:''}</div>
@@ -2152,14 +2164,15 @@ async function confirmarOC(){
     '&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||'')+
     '&alocacoes='+encodeURIComponent(JSON.stringify(aloc))+
     '&saldos='+encodeURIComponent(JSON.stringify(oc.dist.filter(r=>r.codigo&&!r.fora).map(r=>({codigo:r.codigo,descricao:r.desc,qtd_pedida:r.qtd,saldo:r.sobra}))))+
-    '&vinculos='+encodeURIComponent(JSON.stringify(oc.dist.flatMap(r=>r.vinc.map(it=>it.chave)))));
+    '&vinculos='+encodeURIComponent(JSON.stringify(oc.dist.flatMap(r=>r.vinc.map(it=>it.chave))))+
+    '&cigam='+encodeURIComponent(JSON.stringify(oc.dist.filter(r=>r.codigo&&!r.fora&&r.insumo).map(r=>({tipologia:tipologiaOC(r),insumo:r.insumo,desc:r.desc})))));
   if(!r||!r.ok){ document.getElementById('oc-erro').textContent=(r&&r.erro)||'Falha ao gravar.'; document.getElementById('oc-ok').disabled=false;
     if(r&&r.duplicada) await carregar();   // outra pessoa importou nesse meio-tempo: atualiza a tela
     return; }
   aloc.forEach(a=>{ const it=ITENS.find(x=>x.chave===a.chave); if(!it) return; it.status=it.status||{};
     if(!it.status.solicitada||f){ it.status.solicitada=oc.data; it.status.oc=oc.num; it.status.entrega_prev=entregaDe[a.chave]||entrega; } it.c=calcular(it); });
   fecharOv('ov-oc'); OC_ATUAL=null;
-  const msg=`OC ${oc.num}: ${r.gravadas} esquadria(s) marcadas como chaparia solicitada`+(r.vinculadas?` · ${r.vinculadas} marcada(s) à mão vinculada(s)`:'')+(r.puladas?` (${r.puladas} já tinham pedido e foram mantidas)`:'')+(r.saldo?` · ${r.saldo} un. ficaram em saldo`:'')+'.';
+  const msg=`OC ${oc.num}: ${r.gravadas} esquadria(s) marcadas como chaparia solicitada`+(r.vinculadas?` · ${r.vinculadas} marcada(s) à mão vinculada(s)`:'')+(r.puladas?` (${r.puladas} já tinham pedido e foram mantidas)`:'')+(r.saldo?` · ${r.saldo} un. ficaram em saldo`:'')+(r.cigam_novos?` · ${r.cigam_novos} código(s) CIGAM guardado(s)`:'')+'.';
   await carregar(); document.getElementById('status').textContent=msg;
 }
 

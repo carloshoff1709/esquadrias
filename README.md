@@ -52,6 +52,7 @@ As senhas ficam em texto na planilha — use senhas próprias deste sistema e re
 - **Programação de Esquadrias** — só leitura. O script procura o cabeçalho (Módulo, Esquadria, Data 1, Produção Interna, Produção Externa) nas 15 primeiras linhas. As esquadrias vêm das **listas suspensas** (veja "Listas suspensas"); a coluna Esquadria só é usada enquanto a lista da linha estiver vazia.
 - **Status_Esquadrias** — apontamentos (criada sozinha). Não renomeie as colunas. A coluna **O** (`acessorios`) guarda a data de *Acessórios montados* e é criada sozinha.
 - **Parametros** — dias de cada etapa. É criada na primeira vez que o master salva a aba ⚙ Parâmetros; sem ela, valem os padrões.
+- **Codigos_CIGAM** — código CIGAM de cada tipologia (criada sozinha; veja "Código CIGAM").
 - **Usuarios** — logins.
 - **Base_Programacao** — criada e ocultada sozinha. Guarda a programação já em andamento (linha a linha, com as chaves de cada esquadria). Não edite à mão.
 - **Feriados** (opcional) — datas na coluna A, somadas aos feriados nacionais e ao 20/09 já previstos.
@@ -409,6 +410,25 @@ Os três blocos aparecem sempre; um bloco sem peças mostra *Nenhuma peça nesta
 **Aba "Sequência" do Excel:** o cabeçalho traz o total de peças e quantas são atrasadas, atenção, falta receber e saldo; cada bloco começa com uma linha de título. A tabela tem Seq., *Entregar na Visia até*, semana, módulo, esquadria, descrição do caderno, quantidade, medidas, OC, entrega prevista na OC, **situação**, observação e uma coluna *Produzido (✓)*.
 
 **Aba "Por semana":** quantidade por código em cada semana de entrega, com subtotais, para o fornecedor montar os lotes de produção.
+
+## Código CIGAM (versão 2026-12-08.2)
+
+O Excel **Baixar itens sem pedido** traz a coluna **Código CIGAM** ao lado da tipologia, nas abas "Resumo por código" e "Por módulo". O código vem da aba **Codigos_CIGAM** da planilha.
+
+**Como preencher (uma vez):**
+1. Publique o Code.gs novo e abra o painel. A aba **Codigos_CIGAM** é criada sozinha e já lista as tipologias que ainda vão ser pedidas (ex.: `JPF350-M10`, `GLF462-M13`, `TE09`), com o código em branco.
+2. Digite o código CIGAM na coluna **B** de cada linha. A coluna já vem como texto, para não perder o zero da frente (`0200200002`).
+   - Se a coluna B de alguma linha estiver como número, o Sheets tira o zero da frente. Nesse caso, formate como texto simples (Formatar → Número → Texto simples) e digite de novo.
+3. Pronto. O próximo download já sai com o código.
+
+**Depois disso:**
+- Tipologia nova (que ainda não está na aba) é acrescentada sozinha no próximo carregamento, com o código em branco.
+- Ao **importar uma OC**, o código do insumo do PDF (o número de 10 dígitos antes da descrição) entra nas tipologias que ainda estão em branco. A coluna *Origem do código* fica como `OC 11652`. A prévia da OC mostra quais vão ser guardados.
+- Nada é sobrescrito. Um código já preenchido só muda se alguém mudar na planilha.
+- **Tipologia sem marco** (ex.: `GLF462`) vale para todos os marcos que não têm linha própria preenchida. Use quando o código CIGAM for o mesmo em qualquer marco.
+- Na porta, o lado é ignorado na comparação (`PF151-e-M10` = `PF151E-M10`). Uma linha sem o lado (`PF151-M10`) vale para os dois lados.
+- No fim do "Resumo por código", o Excel lista as tipologias ainda **sem código CIGAM**.
+- A aba **📋 Relatório** também tem a coluna opcional **Código CIGAM**.
 
 ## Complementos a comprar (Excel)
 
