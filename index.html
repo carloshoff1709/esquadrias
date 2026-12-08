@@ -387,6 +387,10 @@ button.ve{font-family:inherit;border:1px solid transparent;cursor:pointer;} butt
 @media print{ *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;} .cardg{break-inside:avoid;} }
 span.tag-pend{display:inline-block;font-size:10.5px;font-weight:700;color:#B42318;background:#FEF3F2;border:1px solid #FECDCA;border-radius:999px;padding:0 6px;}
 span.mc{display:inline-block;font-size:10.5px;font-weight:700;color:#475467;background:#F2F4F7;border-radius:5px;padding:0 5px;line-height:1.5;vertical-align:1px;}
+/* importação de OC: item fora do fluxo */
+.tab-oc tr.oc-fora td{color:#98A2B3;} .tab-oc tr.oc-fora td b{color:#98A2B3;}
+.oc-tag{display:inline-block;font-size:10.5px;font-weight:700;color:#475467;background:#F2F4F7;border-radius:999px;padding:0 7px;margin-left:4px;}
+.btn-p{padding:3px 9px;font-size:12px;}
 /* aba Relatório */
 .rel1{display:flex;flex-direction:column;gap:2px;}
 .rel-l{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:9px 0;border-top:1px solid #F0F2F5;} .rel-l:first-child{border-top:0;padding-top:0;}
@@ -670,7 +674,7 @@ async function carregar(){
   if(!sessionStorage.getItem('esq_user')){ mostrarTelaLogin(); return; }
   const r=await apiPost('action=esq_listar&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||''));
   if(r&&r.login){ sair(); return; }
-  const VERSAO_MIN='2026-11-19.1'; const av0=document.getElementById('aviso-versao');
+  const VERSAO_MIN='2026-12-08.1'; const av0=document.getElementById('aviso-versao');
   if(r&&r.ok&&(!r.versao||r.versao<VERSAO_MIN)){ av0.style.display='block'; av0.innerHTML='<b>⚠ O Apps Script publicado está desatualizado</b> (versão '+(r.versao||'antiga')+'). Saldo de OC, complemento recebido e outras funções não vão funcionar. Cole o Code.gs novo e publique uma <b>Nova versão</b> em Implantar → Gerenciar implantações.'; }
   else av0.style.display='none';
   if(!r||!r.ok){ document.getElementById('status').textContent='Não foi possível ler a programação: '+((r&&r.erro)||'sem resposta do servidor')+'.'; return; }
@@ -1732,9 +1736,43 @@ function renderSaldo(){
         <span class="meta" style="margin-left:auto" title="${etsG.map(e=>e.nome).join(' / ')}">etapas: ${etapas}</span></div>
         ${ehPorta(g.cod)?CAB_PORTA:CAB_JANELA}
         ${g.itens.sort((a,b)=>a.un-b.un).map(it=>linhaHTML(it,pode)).join('')}</div>`; }).join('')}
-    <details class="det"><summary>Resumo por OC (${resumo.length})</summary>
-    <table class="tab-oc"><tr><th>OC</th><th>Código</th><th>Insumo</th><th>Pedida</th><th>Consumida</th><th>Saldo</th><th>Pedido em</th><th>Entrega</th></tr>
-    ${resumo.map(x=>`<tr><td><b>${x.oc}</b></td><td><b>${x.codigo}</b></td><td>${x.descricao}</td><td class="num">${x.pedida}</td><td class="num">${x.consumido}</td><td class="num" style="color:${x.saldo>0?'#15803D':'#9CA3AF'}">${x.saldo}</td><td>${BRc(x.data)}</td><td>${BRc(x.entrega)}</td></tr>`).join('')}</table></details>`;
+    <details class="det" ${OC_ITENS_ABERTO?'open':''} ontoggle="OC_ITENS_ABERTO=this.open"><summary>Itens das OCs importadas (${resumo.length})${souAdmin()?' — dá para excluir o item que não é esquadria':''}</summary>
+    <table class="tab-oc"><tr><th>OC</th><th>Código</th><th>Insumo</th><th>Pedida</th><th>Consumida</th><th>Saldo</th><th>Pedido em</th><th>Entrega</th>${souAdmin()?'<th></th>':''}</tr>
+    ${resumo.map(x=>`<tr><td><b>${x.oc}</b></td><td><b>${x.codigo}</b></td><td>${escH(x.descricao)}</td><td class="num">${x.pedida}</td><td class="num">${x.consumido}</td><td class="num" style="color:${x.saldo>0?'#15803D':'#9CA3AF'}">${x.saldo}</td><td>${BRc(x.data)}</td><td>${BRc(x.entrega)}</td>${souAdmin()?`<td><button class="btn sec btn-p" onclick="abrirExcluirItemOC(${SALDOS.indexOf(x)})">Excluir item</button></td>`:''}</tr>`).join('')}</table></details>`;
+}
+/* ===== excluir item de uma OC já importada (ex.: KIT PINGADEIRA lido como JPF350) ===== */
+let OC_ITENS_ABERTO=false, OC_EXCL=null;
+function unidadesDoItemOC(x){   // esquadrias que o item distribuiu: as de montagem mais tarde primeiro (a importação usa as mais cedo antes)
+  const avancou=it=>{ const s=it.status||{}; return ehPorta(it.codigo)?!!s.env_pintura:!!(s.recebida||s.montada||s.env_pintura||s.pintada||s.acessorios); };
+  const todas=ITENS.filter(it=>!it.saldo&&(it.status||{}).oc===x.oc&&casaCodigo(String(x.codigo).toUpperCase(),it.codigo)).sort(ordemMontagem).reverse();
+  const livres=todas.filter(it=>!avancou(it)), presas=todas.filter(avancou);
+  return {voltam:livres.slice(0,x.consumido), presas:Math.max(0,Math.min(x.consumido,todas.length)-livres.slice(0,x.consumido).length)};
+}
+function abrirExcluirItemOC(i){
+  const x=SALDOS[i]; if(!x) return; if(!souAdmin()){ alert('Só admin ou master corrige OC.'); return; }
+  const u=unidadesDoItemOC(x); OC_EXCL={x,chaves:u.voltam.map(it=>it.chave)};
+  const g={}; u.voltam.forEach(it=>{ const k=it.modulo; g[k]=(g[k]||0)+1; });
+  const ov=document.createElement('div'); ov.className='overlay'; ov.id='ov-ocx'; ov.onclick=e=>{ if(e.target===ov) fecharOv('ov-ocx'); };
+  ov.innerHTML=`<div class="modal"><h2>Excluir item da OC ${escH(x.oc)}</h2>
+    <p><b>${escH(x.descricao)}</b><br>Lido como <b>${escH(x.codigo)}</b> · ${x.pedida} un. · ${x.consumido} distribuída(s) · ${x.saldo} em saldo</p>
+    <div class="alerta" style="background:#FFF1D6;color:#7A4A00">Ao excluir:<br>
+      • <b>${u.voltam.length}</b> esquadria(s) voltam para <b>falta pedir chaparia</b>${u.voltam.length?': '+Object.entries(g).map(([m,n])=>n>1?`${escH(m)} ×${n}`:escH(m)).join(', '):''}.<br>
+      • <b>${x.saldo}</b> unidade(s) de saldo desse item são removidas.
+      ${u.presas?`<br>• ${u.presas} esquadria(s) com esta OC já avançaram (chaparia ou porta recebida) e <b>não</b> são mexidas.`:''}</div>
+    <p class="muted small">As outras linhas da OC ${escH(x.oc)} não mudam. Esquadria vinculada à mão mantém a data marcada, só perde a OC.</p>
+    <div class="mbtns"><button class="btn sec" onclick="fecharOv('ov-ocx')">Cancelar</button><button class="btn" id="ocx-ok" style="background:#B42318;border-color:#B42318" onclick="excluirItemOC()">Excluir item</button></div>
+    <div class="erro" id="ocx-erro"></div></div>`;
+  document.body.appendChild(ov);
+}
+async function excluirItemOC(){
+  const o=OC_EXCL; if(!o) return; const b=document.getElementById('ocx-ok'), err=document.getElementById('ocx-erro');
+  b.disabled=true; b.textContent='Excluindo...';
+  const r=await apiPost('action=esq_oc_excluir&oc='+encodeURIComponent(o.x.oc)+'&codigo='+encodeURIComponent(o.x.codigo)+'&descricao='+encodeURIComponent(o.x.descricao)+
+    '&chaves='+encodeURIComponent(JSON.stringify(o.chaves))+'&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||''));
+  if(!r||!r.ok){ b.disabled=false; b.textContent='Excluir item'; err.textContent=(r&&r.erro)||'Falha ao excluir.'; return; }
+  fecharOv('ov-ocx'); OC_EXCL=null; OC_ITENS_ABERTO=true;
+  await carregar();
+  document.getElementById('status').textContent=`OC ${r.oc}: item "${o.x.descricao}" excluído · ${r.revertidas} esquadria(s) voltaram para falta pedir`+(r.saldo_removidas?` · ${r.saldo_removidas} un. de saldo removidas`:'')+(r.mantidas?` · ${r.mantidas} já tinham avançado e foram mantidas`:'')+'.';
 }
 function salvarCap(){ try{ ['cap-mont','cap-pint','cap-acess','cap-rec'].forEach(id=>localStorage.setItem('esq_'+id,document.getElementById(id).value)); }catch(_){} }
 function lerCap(){ try{ ['cap-mont','cap-pint','cap-acess','cap-rec'].forEach(id=>{ const v=localStorage.getItem('esq_'+id); if(v) document.getElementById(id).value=v; }); }catch(_){} }
@@ -2010,14 +2048,16 @@ function interpretarOC(linhas){
   if(!oc.data) oc.data=HOJE;
   return oc;
 }
+// insumo que não é esquadria (acessório que vem na mesma OC): já entra desmarcado na importação
+const OC_FORA_RE=/\b(KIT|PINGADEIRAS?|ORELHAS?|FIXA[ÇC][ÃA]O|PARAFUSOS?|BUCHAS?|CHUMBADOR(ES)?|ACESS[ÓO]RIOS?|REBITES?)\b/i;
 function casaCodigo(insCod,itCod){ const c=codigoEsq(itCod); const lado=/\d[DE]$/.test(insCod); return lado? c===insCod : (c.replace(/[DE]$/,'')===insCod||c===insCod); }
 const ordemMontagem=(a,b)=>((a.c.prazos.montada||'9')<(b.c.prazos.montada||'9')?-1:(a.c.prazos.montada||'9')>(b.c.prazos.montada||'9')?1:a.modulo.localeCompare(b.modulo)||a.un-b.un);
 // vinc: Set de chaves marcadas à mão (sem OC) que o usuário escolheu vincular a esta OC
 function distribuirOC(oc,vinc){
   const usadas=new Set(); const porItem=[];
-  oc.itens.forEach(ins=>{
-    const r={...ins, aloc:[], sobra:0, ja:0, manuais:[], vinc:[]};
-    if(!ins.codigo){ r.sobra=ins.qtd; porItem.push(r); return; }
+  oc.itens.forEach((ins,i)=>{
+    const r={...ins, idx:i, fora:!!(oc.fora&&oc.fora.has(i)), aloc:[], sobra:0, ja:0, manuais:[], vinc:[]};
+    if(r.fora||!ins.codigo){ r.fora=true; porItem.push(r); return; }   // fora do fluxo de esquadrias: não distribui nem gera saldo
     r.ja=ITENS.filter(it=>!it.saldo && (it.status||{}).oc===oc.num && casaCodigo(ins.codigo,it.codigo)).length;
     let cap=Math.max(0,ins.qtd-r.ja);
     r.manuais=ITENS.filter(it=>{ const st=it.status||{}; return !it.saldo && st[pedidoK(it)] && !st.oc && !usadas.has(it.chave) && casaCodigo(ins.codigo,it.codigo); }).sort(ordemMontagem);
@@ -2038,11 +2078,18 @@ async function importarOC(file){
   try{ oc=interpretarOC(await pdfParaLinhas(await file.arrayBuffer())); }
   catch(err){ alert('Não consegui ler o PDF: '+err.message); document.getElementById('status').textContent=''; return; }
   if(!oc.itens.length){ alert('Nenhum insumo encontrado no PDF. Confira se é a ordem de compra no padrão do sistema.'); return; }
+  prepararOC(oc);
+  document.getElementById('status').textContent='';
+}
+function prepararOC(oc){
+  // fora do fluxo: insumo sem código de esquadria ou com cara de acessório (KIT, PINGADEIRA, ORELHA…)
+  oc.fora=new Set(); oc.itens.forEach((ins,i)=>{ if(!ins.codigo||OC_FORA_RE.test(ins.desc)) oc.fora.add(i); });
   // por padrão, vincula as marcadas à mão (sem OC) do mesmo código, até a quantidade da OC, na ordem da montagem
   oc.vinc=new Set(); distribuirOC(oc,new Set(ITENS.map(it=>it.chave))).forEach(r=>r.vinc.forEach(it=>oc.vinc.add(it.chave)));
   OC_ATUAL=oc; montarPreviaOC();
-  document.getElementById('status').textContent='';
 }
+function alternarItemOC(i,on){ const oc=OC_ATUAL; if(!oc) return; on?oc.fora.delete(i):oc.fora.add(i);
+  const f=document.getElementById('oc-forcar'); oc.forcarMarcado=f?f.checked:false; montarPreviaOC(); }
 function alternarVinculo(ch,on){ const oc=OC_ATUAL; if(!oc) return; on?oc.vinc.add(ch):oc.vinc.delete(ch);
   const f=document.getElementById('oc-forcar'); oc.forcarMarcado=f?f.checked:false; montarPreviaOC(); }
 function montarPreviaOC(){
@@ -2054,8 +2101,9 @@ function montarPreviaOC(){
   const totAloc=oc.dist.reduce((s,r)=>s+r.aloc.length,0);
   const totVinc=oc.dist.reduce((s,r)=>s+r.vinc.length,0);
   const temJa=oc.dist.some(r=>r.ja>0), temVinc=oc.dist.some(r=>r.manuais.length);
-  const totSobra=oc.dist.filter(r=>r.codigo).reduce((s,r)=>s+r.sobra,0);
-  const linhasIns=oc.dist.map(r=>`<tr><td><b>${r.codigo||'?'}</b></td><td>${r.desc}</td><td class="num">${r.qtd}</td>${temJa?`<td class="num">${r.ja||'—'}</td>`:''}${temVinc?`<td class="num">${r.vinc.length||'—'}</td>`:''}<td class="num">${r.aloc.length}</td>
+  const totSobra=oc.dist.filter(r=>r.codigo&&!r.fora).reduce((s,r)=>s+r.sobra,0);
+  const fora=oc.dist.filter(r=>r.fora);
+  const linhasIns=oc.dist.map(r=>`<tr${r.fora?' class="oc-fora"':''}><td><input type="checkbox" style="width:auto" ${r.fora?'':'checked'} ${r.codigo?'':'disabled title="sem código de esquadria"'} onchange="alternarItemOC(${r.idx},this.checked)"></td><td><b>${r.codigo||'?'}</b></td><td>${escH(r.desc)}${r.fora?' <span class="oc-tag">fora do fluxo</span>':''}</td><td class="num">${r.qtd}</td>${temJa?`<td class="num">${r.ja||'—'}</td>`:''}${temVinc?`<td class="num">${r.vinc.length||'—'}</td>`:''}<td class="num">${r.fora?'—':r.aloc.length}</td>
      <td class="num" style="color:${r.sobra>0?'#8A5200':'#14634A'}">${r.sobra>0?r.sobra:'—'}</td></tr>`).join('');
   const linhasAloc=oc.dist.filter(r=>r.aloc.length).map(r=>{
      const g={}; r.aloc.forEach(it=>{ const k=it.modulo+'§'+(it.d1||''); (g[k]=g[k]||{mod:it.modulo,mont:it.c.prazos.montada,n:0}).n++; });
@@ -2067,18 +2115,19 @@ function montarPreviaOC(){
   const excesso=oc.dist.filter(r=>r.manuais.length>r.vinc.length && r.vinc.length+r.ja>=r.qtd).map(r=>r.codigo);
   const avisos=[];
   if(!oc.num) avisos.push('Não encontrei o número do pedido no PDF. Confira se é a ordem de compra no padrão do sistema.');
-  oc.dist.filter(r=>!r.codigo).forEach(r=>avisos.push(`Insumo ${r.insumo} sem código de esquadria reconhecido: "${r.desc}".`));
+
   const html=`<div class="modal larga"><h2>Ordem de compra ${oc.num||'(sem número)'}</h2>
     ${jaImportada?`<div class="alerta" style="font-size:13px"><b>⚠ A OC ${oc.num} já foi importada.</b><br>
       ${jaEsq} esquadria(s) já estão com esta OC${jaSaldo.length?` · saldo registrado: ${jaSaldo.map(x=>`${x.codigo} ${x.saldo} de ${x.pedida}`).join(', ')}`:''}${jaSaldo[0]&&jaSaldo[0].data?` · pedido de ${BRc(jaSaldo[0].data)}`:''}.<br>
       Nada será gravado, a não ser que você escolha <b>reimportar</b> abaixo. A reimportação não duplica: desconta o que já foi usado e só refaz o saldo desta OC.</div>`:''}
     <p>${oc.fornecedor||''}<br>Data do pedido: <b>${BRc(oc.data)}</b> · entrega prevista: <b>${BRc((oc.itens.find(i=>i.entrega)||{}).entrega||'')}</b></p>
     ${avisos.map(a=>`<div class="alerta">${a}</div>`).join('')}
+    ${fora.length?`<div class="alerta" style="background:#F2F4F7;color:#344054"><b>Fora do fluxo de esquadrias</b> — não entram nesta importação: ${fora.map(r=>`${escH(r.desc)} (${r.qtd})`).join(' · ')}.<br><span style="font-size:11px">Itens sem código de esquadria ou com cara de acessório (kit, pingadeira, orelha…). Se algum for esquadria, marque a caixa dele na tabela.</span></div>`:''}
     ${totVinc?`<div class="okbox">${totVinc} esquadria(s) marcadas à mão serão <b>vinculadas a esta OC</b> (mantêm a data que foi marcada; recebem o número e a entrega da OC).</div>`:''}
     ${totAloc?`<div class="okbox">${totAloc} esquadria(s) vão ficar como <b>Chaparia solicitada</b> em ${BRc(oc.data)}, na ordem da data de montagem.</div>`:''}
     ${totSobra?`<div class="alerta" style="background:#FFF1D6;color:#7A4A00">${totSobra} unidade(s) não têm esquadria na programação agora e ficam como <b>saldo da OC</b>: ${oc.dist.filter(r=>r.sobra>0&&r.codigo).map(r=>`<b>${r.codigo}</b> ${r.sobra}`).join(' · ')}. Quando o PCP incluir módulos com esses códigos, o saldo é usado automaticamente.</div>`:''}
-    ${(()=>{ const g=resumoComplementos(oc.dist.filter(r=>r.codigo).map(r=>[r.codigo,r.qtd])); return Object.keys(g).length?`<div class="alerta" style="background:#E3F0FB;color:#123F6B"><b>Itens complementares para o setor de compras</b> (não fazem parte desta OC de chaparia; quantidade = esquadrias):<br>${htmlResumoComplementos(g)}<br><span style="font-size:11px">Medidas e quantidade de placas por esquadria: ver 📐 projeto.</span></div>`:''; })()}
-    <table class="tab-oc"><tr><th>Código</th><th>Insumo na OC</th><th>Qtd.</th>${temJa?'<th>Já usadas</th>':''}${temVinc?'<th>Vinculadas</th>':''}<th>Distribuídas agora</th><th>Saldo</th></tr>${linhasIns}</table>
+    ${(()=>{ const g=resumoComplementos(oc.dist.filter(r=>r.codigo&&!r.fora).map(r=>[r.codigo,r.qtd])); return Object.keys(g).length?`<div class="alerta" style="background:#E3F0FB;color:#123F6B"><b>Itens complementares para o setor de compras</b> (não fazem parte desta OC de chaparia; quantidade = esquadrias):<br>${htmlResumoComplementos(g)}<br><span style="font-size:11px">Medidas e quantidade de placas por esquadria: ver 📐 projeto.</span></div>`:''; })()}
+    <table class="tab-oc"><tr><th title="Importar este item">Importar</th><th>Código</th><th>Insumo na OC</th><th>Qtd.</th>${temJa?'<th>Já usadas</th>':''}${temVinc?'<th>Vinculadas</th>':''}<th>Distribuídas agora</th><th>Saldo</th></tr>${linhasIns}</table>
     ${linhasManuais?`<div style="font-size:13px;font-weight:700;margin-top:8px">Marcadas à mão, sem OC — vincular a esta OC?</div>
       <div style="font-size:11px;color:#6B7280">Marcadas = contam como parte desta OC (não geram saldo a mais). Desmarque as que não são deste pedido.${excesso.length?` A quantidade da OC já foi atingida em ${excesso.join(', ')}: as demais não podem ser vinculadas.`:''}</div>
       <table class="tab-oc"><tr><th></th><th>Código</th><th>Esquadria</th><th>Chaparia</th><th>Montagem</th></tr>${linhasManuais}</table>`:''}
@@ -2102,7 +2151,7 @@ async function confirmarOC(){
   const r=await apiPost('action=esq_oc&oc='+encodeURIComponent(oc.num)+'&data='+oc.data+'&entrega='+entrega+(f?'&forcar=1':'')+
     '&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||'')+
     '&alocacoes='+encodeURIComponent(JSON.stringify(aloc))+
-    '&saldos='+encodeURIComponent(JSON.stringify(oc.dist.filter(r=>r.codigo).map(r=>({codigo:r.codigo,descricao:r.desc,qtd_pedida:r.qtd,saldo:r.sobra}))))+
+    '&saldos='+encodeURIComponent(JSON.stringify(oc.dist.filter(r=>r.codigo&&!r.fora).map(r=>({codigo:r.codigo,descricao:r.desc,qtd_pedida:r.qtd,saldo:r.sobra}))))+
     '&vinculos='+encodeURIComponent(JSON.stringify(oc.dist.flatMap(r=>r.vinc.map(it=>it.chave)))));
   if(!r||!r.ok){ document.getElementById('oc-erro').textContent=(r&&r.erro)||'Falha ao gravar.'; document.getElementById('oc-ok').disabled=false;
     if(r&&r.duplicada) await carregar();   // outra pessoa importou nesse meio-tempo: atualiza a tela

@@ -80,6 +80,26 @@ Os códigos que, pelo caderno R02, levam complemento comprado à parte mostram u
 - **Etapas:** o complemento não altera as etapas nem os prazos. Fica na coluna `complemento` da Status_Esquadrias, criada sozinha na primeira listagem depois de publicar o Code.gs novo.
 - **Montagem de acessórios (versão 2026-11-19.1):** o complemento é instalado na etapa **Acessórios montados**, depois da pintura. Ele não segura mais a montagem: no Programa de montagem, a janela fica **Liberada** só com a chaparia recebida.
 
+## Relatório geral (aba 📋 Relatório)
+
+Um cartão só, com botões que ligam e desligam:
+
+- **Tipo:** Todas / Janelas / Portas. Ao lado, o período da Data 1 e a busca por módulo ou código.
+- **Status:** os mesmos do gráfico (Falta pedir chaparia, Já pedida falta receber, Falta montar…), cada um com a quantidade. Nenhum marcado = todos.
+- **Situação:** Atrasadas, Atenção, Em dia, Concluídas, com a quantidade. Nenhuma marcada = todas.
+- **Colunas:** Módulo, Data 1, Tipologia, Descrição, Status, Situação, Prazo, Atraso previsto, Pedido, Recebida, Montada, Envio pint., Pintada, Acessórios, OC, Entrega OC, Complemento, Observação. O link *padrão* volta para a seleção inicial.
+
+No rodapé aparece quantas esquadrias entram. O botão **📥 Baixar Excel** gera duas abas:
+- **Resumo:** status × situação, com total. Embaixo, a mesma contagem **por tipo**: código completo (JPF350, JPF352, VPF452, PF151-e…), com descrição do caderno e as tipologias com marco (ex.: `JPF350-M10 ×12, JPF350 ×48`).
+- **Detalhe:** uma linha por esquadria, com as colunas escolhidas.
+
+**Agrupar por tipo** (botão no rodapé, ligado por padrão): o Detalhe sai em um bloco por **código completo** (JPF350, JPF352, VPF452, GLF462, PF151-e…). As janelas vêm primeiro e depois as portas, na ordem das famílias do caderno.
+- Cada bloco tem um título (ex.: "JPF350 — JANELA METÁLICA BASCULANTE… (60)"), as linhas e o subtotal por situação.
+- As linhas ficam agrupadas no Excel: dá para recolher ou abrir cada tipo nos botões **+ / −** da margem esquerda.
+- Com o agrupamento desligado, o Detalhe sai numa lista só, com filtro no cabeçalho.
+
+As duas abas trazem a data, quem gerou e os filtros usados. A escolha de tipo, status, situação e colunas fica guardada neste navegador.
+
 ## Parâmetros do fluxo (aba ⚙ Parâmetros) — versão 2026-11-19.1
 
 A aba mostra os dias úteis de cada etapa e, ao lado, os prazos que resultam (com uma Data 1 de exemplo). A prévia atualiza enquanto você digita.
@@ -172,6 +192,36 @@ Botão **📄 Importar OC** no topo (aparece só para perfil `admin`).
 - Reimportar a mesma OC ("gravar mesmo assim") recalcula o saldo dela, descontando o que já foi usado.
 - Desfazer *Chaparia solicitada* numa esquadria limpa também a OC dela.
 - Portas com lado (ex.: `PF-151E`) só vão para esquadrias do mesmo lado; sem lado na OC, vale qualquer lado.
+
+### Itens da OC que não são esquadria (versão 2026-12-08.1)
+
+Às vezes a OC traz acessórios junto (ex.: `KIT PINGADEIRA JPF350/352`, `CHAPA FIXAÇÃO DE ESQUADRIAS (ORELHA)`).
+O kit tem "JPF350" no nome e antes era contado como janela JPF350.
+
+**Na importação (prévia):**
+- A tabela de insumos tem a coluna **Importar**. Item **desmarcado** não distribui, não gera saldo e não entra nos complementos.
+- Já vêm desmarcados, com a etiqueta *fora do fluxo*:
+  - item sem código de esquadria;
+  - item com cara de acessório no nome: KIT, PINGADEIRA, ORELHA, FIXAÇÃO, PARAFUSO, BUCHA, CHUMBADOR, ACESSÓRIO, REBITE.
+- O quadro cinza **Fora do fluxo de esquadrias** lista o que ficou de fora.
+- Se algum desses for mesmo esquadria, marque a caixa dele antes de confirmar.
+- Item sem código nenhum não pode ser marcado.
+
+**Depois de importada (aba Saldo de OCs → "Itens das OCs importadas"):**
+- Cada linha do Saldo_OC tem o botão **Excluir item** (admin ou master).
+- Antes de gravar, uma janela mostra o que vai acontecer.
+- As esquadrias que esse item distribuiu voltam para **falta pedir chaparia**: sai a data do pedido, a OC e a entrega.
+  - Na porta, sai a OC aprovada; a SC só sai se for do mesmo dia da OC.
+  - Quais voltam: as de montagem mais tarde com essa OC, até a quantidade *Consumida* do item. A importação usa primeiro as de montagem mais cedo.
+  - Esquadria **vinculada à mão** mantém a data marcada e só perde a OC.
+  - Esquadria que **já avançou** (chaparia recebida, ou porta recebida) não é mexida e aparece como "mantida".
+- As unidades de saldo desse item são removidas.
+- A linha sai do Saldo_OC. As outras linhas da mesma OC não mudam.
+- Se houver saldo do mesmo código em outra OC, as esquadrias que voltaram podem recebê-lo no próximo carregamento (é o consumo normal de saldo).
+- No Status_Esquadrias, a coluna *atualizado_por* fica como `<nome> (item excluído da OC X)`.
+
+Duas linhas do mesmo código na mesma OC (ex.: a janela JPF350 e o kit) agora dividem o saldo corretamente.
+A sobra fica com a última linha, porque a distribuição usa as primeiras antes. Antes, as duas linhas mostravam o saldo inteiro.
 
 ## Versão do servidor
 
