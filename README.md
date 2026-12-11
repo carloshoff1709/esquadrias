@@ -53,6 +53,7 @@ As senhas ficam em texto na planilha — use senhas próprias deste sistema e re
 - **Status_Esquadrias** — apontamentos (criada sozinha). Não renomeie as colunas. A coluna **O** (`acessorios`) guarda a data de *Acessórios montados* e é criada sozinha.
 - **Parametros** — dias de cada etapa. É criada na primeira vez que o master salva a aba ⚙ Parâmetros; sem ela, valem os padrões.
 - **Codigos_CIGAM** — código CIGAM de cada tipologia (criada sozinha; veja "Código CIGAM").
+- **Emails_NF** — destinatários do e-mail do romaneio para emissão de NF (criada sozinha). **Emails_NF_Log** — registro de cada envio.
 - **Usuarios** — logins.
 - **Base_Programacao** — criada e ocultada sozinha. Guarda a programação já em andamento (linha a linha, com as chaves de cada esquadria). Não edite à mão.
 - **Feriados** (opcional) — datas na coluna A, somadas aos feriados nacionais e ao 20/09 já previstos.
@@ -389,6 +390,29 @@ Botão **🎨 Romaneio p/ pintura** no Programa de montagem (Visão geral) e na 
   - **No fim:** a especificação de pintura do caderno R02 (primer W-POXI CVP 315 · acabamento PU HPA 501 RAL 7033) e as observações.
   - A lista por módulo (Data 1, pintura pronta até, montada em, conferido) saiu do Excel. Os módulos continuam na coluna *Módulos* de cada código.
 - **Medidas e peso:** vêm do caderno R02 por código. O peso é a média do caderno para o código e varia com a espessura do marco, por isso aparece como estimado.
+
+### E-mail do romaneio para emissão de NF (versão 2026-12-11.1)
+
+Depois de baixar o romaneio, quem aponta (apontador, admin, master) vê a pergunta **"Deseja enviar o romaneio por e-mail para emissão de NF?"**.
+- **Não:** fecha, como antes.
+- **Sim:** abre a janela com os e-mails cadastrados na aba **Emails_NF**.
+  - Os marcados como padrão já vêm selecionados. Dá para marcar ou desmarcar cada um, ou "todos".
+  - Campo de **mensagem** opcional (ex.: horário do transporte).
+  - Admin e master podem **cadastrar um e-mail novo** ali mesmo; ele vai para a aba e já fica marcado.
+- O e-mail leva o **Excel do romaneio anexo** e, no corpo, os totais (janelas, módulos, área, peso) e a tabela por tipo com o código CIGAM.
+- Assunto: `Romaneio de envio para pintura — dd/mm/aaaa — emissão de NF`.
+
+**Aba Emails_NF** (criada sozinha no primeiro carregamento): `Nome | E-mail | Marcado por padrão (Sim/Não) | Observação`. Pode preencher direto na planilha.
+
+**Regras:**
+- Só sai para e-mail cadastrado na aba. O servidor confere; endereço fora da lista é descartado.
+- O e-mail sai da **conta Google dona do Apps Script** (a que publica o app), com o nome "Esquadrias — Visia".
+- Cada envio fica na aba **Emails_NF_Log**: quando, quem enviou, para quem, data do romaneio, janelas e arquivo.
+- Limite: até 20 destinatários por envio e a cota diária de e-mails da conta Google (100 destinatários por dia em conta comum, 1.500 em Google Workspace).
+- Visualizador baixa o romaneio normalmente, mas não vê a pergunta do e-mail.
+
+**Autorizar o envio (uma vez só):** depois de colar o Code.gs e salvar, no editor do Apps Script escolha a função **esqAutorizarEmail** na lista ao lado de "Executar", clique em **Executar** e aceite a permissão de enviar e-mail. Depois publique a nova versão. Sem essa autorização, o envio dá erro de permissão (o resto do app funciona).
+- Se o projeto tiver um `appsscript.json` com a lista `oauthScopes` preenchida, inclua `https://www.googleapis.com/auth/script.send_mail`.
 
 ## Sequência de produção para o fornecedor de chaparia
 

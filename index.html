@@ -360,6 +360,19 @@ button.ve{font-family:inherit;border:1px solid transparent;cursor:pointer;} butt
 }
 .cc-t[data-g]{cursor:pointer;border-bottom:1px dotted #98A2B3;} .cc-t[data-g]:hover{color:#1F4E8C;}
 .cardg.st .cc-x div{font-size:10.5px;} .cardg.st .cc-x b{font-weight:600;font-size:10.5px;line-height:1.25;}
+/* romaneio: e-mail para NF */
+.mail-topo{display:flex;align-items:center;justify-content:space-between;margin:10px 0 4px;font-size:13px;}
+.modal .mail-todos{font-size:12.5px;color:#475467;display:flex;gap:6px;align-items:center;margin:0;}
+.mail-lista{border:1px solid #E4E7EC;border-radius:10px;max-height:260px;overflow:auto;}
+.modal .mail-it{display:flex;flex-direction:row;gap:12px;align-items:center;margin:0;padding:8px 12px;border-bottom:1px solid #F2F4F7;cursor:pointer;font-size:13.5px;color:#101828;}
+.mail-it:last-child{border-bottom:0;} .mail-it:hover{background:#F9FAFB;}
+.mail-it span{display:flex;flex-direction:column;} .mail-it small{color:#667085;font-size:12px;}
+.mail-lista input[type=checkbox],.mail-todos input,.mail-pad input{width:auto;margin:0;}
+.mail-vazio{padding:12px;color:#667085;font-size:13px;}
+.mail-novo{margin-top:8px;font-size:13px;} .mail-novo summary{cursor:pointer;color:#1D4E89;font-weight:600;}
+.mail-form{display:grid;grid-template-columns:1fr 1.4fr;gap:6px;margin-top:6px;align-items:center;}
+.modal .mail-pad{font-size:12.5px;color:#475467;display:flex;gap:6px;align-items:center;margin:0;}
+.mail-msg{display:block;margin-top:10px;font-size:13px;color:#344054;} .mail-msg textarea{width:100%;margin-top:4px;font:inherit;padding:8px;border:1px solid #D0D5DD;border-radius:8px;}
 /* romaneio para pintura */
 .rom-cig{font-size:10.5px;color:#475467;background:#F2F4F7;border-radius:4px;padding:0 4px;margin-left:2px;font-variant-numeric:tabular-nums;}
 .modal.rom{max-width:860px;}
@@ -598,7 +611,7 @@ async function api(params){ try{ return await jsonp(params); }catch(_){}
 async function apiPost(params){ try{ const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:params}); if(r.ok) return JSON.parse(await r.text()); }catch(_){} return await api(params); }
 
 /* ===== estado ===== */
-let ITENS=[]; let SALDOS=[]; let CIGAM={};
+let ITENS=[]; let SALDOS=[]; let CIGAM={}; let EMAILS=[]; let ROM_ULTIMO=null;
 /* Portas x Janelas (como nas tabelas do caderno: portas = PF, PC, PGF, POF, PM; janelas = JPF, JVF, VPF, GLF, GF, GPF, VBF, TE) */
 let FILTRO_TIPO=''; try{ FILTRO_TIPO=localStorage.getItem('esq_tipo')||''; }catch(_){}
 function tipoEsq(cod){ const m=String(cod||'').toUpperCase().match(/[A-Z]+/); const f=m?m[0]:''; return /^P/.test(f)?'porta':(f?'janela':''); }
@@ -675,14 +688,14 @@ async function carregar(){
   if(!sessionStorage.getItem('esq_user')){ mostrarTelaLogin(); return; }
   const r=await apiPost('action=esq_listar&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||''));
   if(r&&r.login){ sair(); return; }
-  const VERSAO_MIN='2026-12-08.2'; const av0=document.getElementById('aviso-versao');
+  const VERSAO_MIN='2026-12-11.1'; const av0=document.getElementById('aviso-versao');
   if(r&&r.ok&&(!r.versao||r.versao<VERSAO_MIN)){ av0.style.display='block'; av0.innerHTML='<b>⚠ O Apps Script publicado está desatualizado</b> (versão '+(r.versao||'antiga')+'). Saldo de OC, complemento recebido e outras funções não vão funcionar. Cole o Code.gs novo e publique uma <b>Nova versão</b> em Implantar → Gerenciar implantações.'; }
   else av0.style.display='none';
   if(!r||!r.ok){ document.getElementById('status').textContent='Não foi possível ler a programação: '+((r&&r.erro)||'sem resposta do servidor')+'.'; return; }
   (r.feriados||[]).forEach(f=>FERIADOS.add(f));
   if(r.parametros){ PARAM={...PARAM_PADRAO,...r.parametros}; PARAM_INFO=r.param_info||null; montarEtapas(); }
   ITENS=r.itens.map(it=>({...it}));
-  SALDOS=r.saldos||[]; CIGAM=r.cigam||{};
+  SALDOS=r.saldos||[]; CIGAM=r.cigam||{}; EMAILS=r.emails||[];
   const auto=r.consumidos_auto||[];
   if(auto.length){ const g={}; auto.forEach(a=>{ const k='OC '+a.oc; (g[k]=g[k]||[]).push(a.modulo+' '+a.codigo); });
     setTimeout(()=>{ document.getElementById('status').innerHTML='✅ <b>'+auto.length+' esquadria(s)</b> receberam pedido automaticamente do saldo: '+Object.entries(g).map(([k,v])=>k+' → '+v.join(', ')).join(' · '); },0); }
@@ -1492,6 +1505,60 @@ function abrirRomaneio(){
     :`<p>Nenhuma janela com montagem feita aguardando envio para a pintura.</p><div class="mbtns"><button class="btn" onclick="fecharOv('ov-rom')">Fechar</button></div>`}</div>`;
   document.body.appendChild(ov); romResumo();
 }
+/* ===== romaneio: e-mail para emissão de NF (destinatários da aba Emails_NF) ===== */
+function modalRom(html){ const m=document.querySelector('#ov-rom .modal'); if(m) m.innerHTML=html; }
+function perguntarEmailRom(){
+  const u=ROM_ULTIMO; if(!u){ fecharOv('ov-rom'); return; }
+  modalRom(`<h2>✅ Romaneio baixado</h2>
+    <p>Deseja enviar o romaneio por e-mail para <b>emissão de NF</b>?</p>
+    <p class="muted small">${u.resumo.janelas} janela(s) · ${u.resumo.modulos} módulo(s) · envio ${BRc(u.data)} · o Excel vai anexo</p>
+    <div class="mbtns"><button class="btn sec" onclick="fecharOv('ov-rom')">Não</button><button class="btn" onclick="abrirEmailRom()">Sim, enviar e-mail</button></div>`);
+}
+function abrirEmailRom(marcar){
+  const u=ROM_ULTIMO; if(!u) return;
+  const sel=new Set(marcar||[...document.querySelectorAll('#mail-lista input:checked')].map(c=>c.value));
+  if(!marcar&&!document.getElementById('mail-lista')) EMAILS.filter(x=>x.padrao).forEach(x=>sel.add(x.email));
+  const obs=(document.getElementById('mail-obs')||{}).value||'';
+  const lista=EMAILS.length?EMAILS.map(x=>`<label class="mail-it"><input type="checkbox" value="${escH(x.email)}" ${sel.has(x.email)?'checked':''} onchange="mailConta()">
+      <span><b>${escH(x.nome||x.email)}</b>${x.nome?`<small>${escH(x.email)}</small>`:''}</span></label>`).join('')
+    :`<div class="mail-vazio">Nenhum e-mail cadastrado ainda.${souAdmin()?' Cadastre abaixo ou':' Peça a um admin para cadastrar'} na aba <b>Emails_NF</b> da planilha.</div>`;
+  modalRom(`<h2>✉️ Enviar romaneio para emissão de NF</h2>
+    <p class="muted small">Anexo: <b>${escH(u.nome)}</b> · ${u.resumo.janelas} janela(s) · ${u.resumo.modulos} módulo(s) · envio ${BRc(u.data)}</p>
+    <div class="mail-topo"><b>Para</b>${EMAILS.length>1?`<label class="mail-todos"><input type="checkbox" onchange="document.querySelectorAll('#mail-lista input').forEach(c=>c.checked=this.checked);mailConta()"> todos</label>`:''}</div>
+    <div class="mail-lista" id="mail-lista">${lista}</div>
+    ${souAdmin()?`<details class="mail-novo"${EMAILS.length?'':' open'}><summary>+ Cadastrar e-mail</summary>
+      <div class="mail-form"><input id="mail-nome" placeholder="Nome (ex.: Fiscal)" maxlength="80"><input id="mail-email" type="email" placeholder="email@empresa.com.br">
+      <label class="mail-pad"><input type="checkbox" id="mail-padrao" checked> marcado por padrão</label><button class="btn sec" id="mail-add" onclick="cadastrarEmailRom()">Cadastrar</button></div></details>`:''}
+    <label class="mail-msg">Mensagem (opcional)<textarea id="mail-obs" rows="3" placeholder="Ex.: transporte sai amanhã às 8h.">${escH(obs)}</textarea></label>
+    <div class="mbtns"><button class="btn sec" onclick="fecharOv('ov-rom')">Cancelar</button><button class="btn" id="mail-ok" onclick="enviarEmailRom()">Enviar e-mail</button></div>
+    <div class="erro" id="mail-erro"></div>`);
+  mailConta();
+}
+function mailConta(){ const n=document.querySelectorAll('#mail-lista input:checked').length, b=document.getElementById('mail-ok');
+  if(b){ b.disabled=!n; b.textContent=n?`Enviar e-mail (${n})`:'Enviar e-mail'; } }
+async function cadastrarEmailRom(){
+  const em=document.getElementById('mail-email').value.trim(), nome=document.getElementById('mail-nome').value.trim(), err=document.getElementById('mail-erro'), b=document.getElementById('mail-add');
+  if(!/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(em)){ err.textContent='Digite um e-mail válido.'; return; }
+  b.disabled=true; err.textContent='';
+  const r=await apiPost('action=esq_email_add&nome='+encodeURIComponent(nome)+'&email='+encodeURIComponent(em)+'&padrao='+(document.getElementById('mail-padrao').checked?'1':'0')+
+    '&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||''));
+  b.disabled=false;
+  if(!r||!r.ok){ err.textContent=(r&&r.erro)||'Não foi possível cadastrar.'; return; }
+  const sel=[...document.querySelectorAll('#mail-lista input:checked')].map(c=>c.value).concat(em);
+  EMAILS=r.emails||EMAILS; abrirEmailRom(sel);
+}
+async function enviarEmailRom(){
+  const u=ROM_ULTIMO, para=[...document.querySelectorAll('#mail-lista input:checked')].map(c=>c.value), err=document.getElementById('mail-erro'), b=document.getElementById('mail-ok');
+  if(!u||!para.length) return;
+  b.disabled=true; b.textContent='Enviando...'; err.textContent='';
+  const r=await apiPost('action=esq_rom_email&para='+encodeURIComponent(JSON.stringify(para))+'&data='+encodeURIComponent(u.data)+'&nome_arquivo='+encodeURIComponent(u.nome)+
+    '&resumo='+encodeURIComponent(JSON.stringify(u.resumo))+'&obs='+encodeURIComponent(document.getElementById('mail-obs').value||'')+
+    '&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||'')+
+    '&arquivo='+encodeURIComponent(u.b64));
+  if(!r||!r.ok){ err.textContent=(r&&r.erro)||'Não foi possível enviar o e-mail. O Excel já foi baixado: dá para mandar à mão.'; mailConta(); return; }
+  fecharOv('ov-rom'); ROM_ULTIMO=null;
+  const st=document.getElementById('status'); if(st) st.textContent=`Romaneio de ${BRc(u.data)} enviado por e-mail para emissão de NF: ${r.para.join(', ')}.`;
+}
 function romSelecionados(){ return [...document.querySelectorAll('#ov-rom .rom-g input:checked')].flatMap(cb=>ROM_GRUPOS[+cb.dataset.i].its); }
 function romResumo(){ const el=document.getElementById('rom-tot'); if(!el) return; const its=romSelecionados();
   let a=0,p=0,semp=0; its.forEach(it=>{ const d=dimCad(it.codigo); if(d){ a+=d[0]*d[1]/10000; if(d[2]) p+=d[2]; else semp++; } else semp++; });
@@ -1541,13 +1608,16 @@ async function gerarRomaneio(){
     ws['!cols']=[{wch:18},{wch:16},{wch:14},{wch:48},{wch:6},{wch:12},{wch:14},{wch:50}];
     ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:7}}];
     const wb=X.utils.book_new(); X.utils.book_append_sheet(wb,ws,'Romaneio');
-    X.writeFile(wb,`romaneio_pintura_${data}.xlsx`);
+    const nomeArq=`romaneio_pintura_${data}.xlsx`;
+    ROM_ULTIMO={b64:X.write(wb,{bookType:'xlsx',type:'base64'}),nome:nomeArq,data,
+      resumo:{janelas:qt,modulos:new Set(its.map(it=>it.modulo+'§'+it.d1)).size,area:r2(at),peso:pt,linhas:tab.filter(l=>l.length)}};
+    X.writeFile(wb,nomeArq);
     if(marcar){
       btn.textContent='Marcando como enviadas...';
       const ok=await gravar(its.map(it=>it.chave),'env_pintura',data);
       if(!ok){ err.textContent='O Excel foi gerado, mas não foi possível marcar como enviadas. Tente de novo pelo Apontamento.'; btn.textContent=txt; btn.disabled=false; return; }
     }
-    fecharOv('ov-rom');
+    if(podeApontar()) perguntarEmailRom(); else fecharOv('ov-rom');
   }catch(e){ err.textContent='Não foi possível gerar o Excel: '+e.message; btn.textContent=txt; btn.disabled=false; }
 }
 
