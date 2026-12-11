@@ -432,6 +432,16 @@ Quando você responde **Sim** ao e-mail, o app monta sozinho a **Solicitação d
 - **Se o PDF não for gerado** (por exemplo, sem internet para carregar o gerador): o e-mail vai só com o Excel.
 - **Bibliotecas:** o PDF é feito no navegador com jsPDF 2.5.1 (cdnjs), carregado só quando precisa. Os logos do modelo estão dentro do index.html.
 
+**Testar o e-mail com dados simulados (versão 2026-12-11.4):** na janela do romaneio, o botão **🧪 Testar e-mail (dados simulados)** aparece **só para o usuário master**, inclusive quando não há janela montada. O servidor também recusa o teste de quem não é master.
+- Simula 17 peças, como no modelo da solicitação: 3 VPF452, 3 JPF352, 4 GLF462 e 7 JPF350, todas M10.
+- Usa os códigos, descrições e valores **reais** da aba Codigos_CIGAM, então serve também para conferir o cadastro.
+- Nenhum e-mail vem marcado, para não ir para o fiscal por engano. Nada é apontado.
+- Fica marcado como teste:
+  - o assunto começa com **[TESTE]** e o corpo traz uma faixa vermelha;
+  - os arquivos começam com `TESTE_` e o PDF leva o carimbo "TESTE — DADOS SIMULADOS — NÃO EMITIR NF";
+  - o registro na Emails_NF_Log fica como "(TESTE)".
+- O index novo funciona com o Code.gs 2026-12-11.2. Sem o Code.gs 2026-12-11.4, o assunto sai sem o [TESTE] (os arquivos e o PDF continuam marcados).
+
 **Autorizar o envio (uma vez só):** depois de colar o Code.gs e salvar, no editor do Apps Script escolha a função **esqAutorizarEmail** na lista ao lado de "Executar", clique em **Executar** e aceite a permissão de enviar e-mail. Depois publique a nova versão. Sem essa autorização, o envio dá erro de permissão (o resto do app funciona).
 - Se o projeto tiver um `appsscript.json` com a lista `oauthScopes` preenchida, inclua `https://www.googleapis.com/auth/script.send_mail`.
 

@@ -1503,12 +1503,21 @@ function abrirRomaneio(){
       <div class="rom-pe"><div class="rom-tot" id="rom-tot"></div>
         <label class="rom-dt">Data de envio <input type="date" id="rom-data" value="${HOJE}"></label>
         ${pode?`<label class="rom-mk"><input type="checkbox" id="rom-marcar"> marcar as selecionadas como <b>Enviada p/ pintura</b> nesta data</label>`:''}</div>
-      <div class="mbtns"><button class="btn sec" onclick="fecharOv('ov-rom')">Cancelar</button><button class="btn" id="rom-ok" onclick="gerarRomaneio()">📥 Baixar romaneio (Excel)</button></div>
+      <div class="mbtns">${souMaster()?`<button class="btn sec" style="margin-right:auto" title="Envia um e-mail com dados simulados — não mexe em nenhum apontamento" onclick="testarEmailRom()">🧪 Testar e-mail (dados simulados)</button>`:''}<button class="btn sec" onclick="fecharOv('ov-rom')">Cancelar</button><button class="btn" id="rom-ok" onclick="gerarRomaneio()">📥 Baixar romaneio (Excel)</button></div>
       <div class="erro" id="rom-erro"></div>`
-    :`<p>Nenhuma janela com montagem feita aguardando envio para a pintura.</p><div class="mbtns"><button class="btn" onclick="fecharOv('ov-rom')">Fechar</button></div>`}</div>`;
+    :`<p>Nenhuma janela com montagem feita aguardando envio para a pintura.</p><div class="mbtns">${souMaster()?`<button class="btn sec" style="margin-right:auto" onclick="testarEmailRom()">🧪 Testar e-mail (dados simulados)</button>`:''}<button class="btn" onclick="fecharOv('ov-rom')">Fechar</button></div>`}</div>`;
   document.body.appendChild(ov); romResumo();
 }
 /* ===== romaneio: e-mail para emissão de NF (destinatários da aba Emails_NF) ===== */
+/* teste do e-mail com dados simulados (não mexe em apontamento): 17 peças como no modelo da solicitação de NF */
+function itensTesteRom(){ let n=0;
+  return [['VPF452','M10',3],['JPF352','M10',3],['GLF462','M10',4],['JPF350','M10',7]].flatMap(([c,m,q])=>Array.from({length:q},(_,j)=>{ n++;
+    return {chave:`TESTE|${c}|${j+1}`,modulo:`TESTE-0${1+(n%5)}`,codigo:c,marco:m,un:j+1,d1:HOJE,status:{montada:HOJE},c:{prazos:{pintada:HOJE}}}; })); }
+async function testarEmailRom(){
+  modalRom('<h2>✉️ Teste de e-mail (dados simulados)</h2><p class="muted">Montando o romaneio e a solicitação de NF de teste...</p>');
+  try{ await montarRomaneio(itensTesteRom(),HOJE,true); }catch(e){ modalRom(`<h2>Teste de e-mail</h2><div class="erro">Não foi possível montar o teste: ${escH(e.message)}</div><div class="mbtns"><button class="btn" onclick="fecharOv('ov-rom')">Fechar</button></div>`); return; }
+  abrirEmailRom([]);
+}
 function modalRom(html){ const m=document.querySelector('#ov-rom .modal'); if(m) m.innerHTML=html; }
 function perguntarEmailRom(){
   const u=ROM_ULTIMO; if(!u){ fecharOv('ov-rom'); return; }
@@ -1520,14 +1529,15 @@ function perguntarEmailRom(){
 async function abrirEmailRom(marcar){
   const u=ROM_ULTIMO; if(!u) return;
   if(!u.pdf&&!u.pdfErro){ modalRom('<h2>✉️ Enviar romaneio para emissão de NF</h2><p class="muted">Gerando a solicitação de NF (PDF)...</p>');
-    try{ const r=await gerarPdfNF(u.nf); u.pdf=r.b64; u.pdfUrl=r.url; u.nomePdf=`solicitacao_nf_usepoxi_${u.data}.pdf`; }catch(e){ u.pdfErro=e.message; } }
+    try{ const r=await gerarPdfNF(u.nf); u.pdf=r.b64; u.pdfUrl=r.url; u.nomePdf=`${u.teste?'TESTE_':''}solicitacao_nf_usepoxi_${u.data}.pdf`; }catch(e){ u.pdfErro=e.message; } }
   const sel=new Set(marcar||[...document.querySelectorAll('#mail-lista input:checked')].map(c=>c.value));
   if(!marcar&&!document.getElementById('mail-lista')) EMAILS.filter(x=>x.padrao).forEach(x=>sel.add(x.email));
   const obs=(document.getElementById('mail-obs')||{}).value||'';
   const lista=EMAILS.length?EMAILS.map(x=>`<label class="mail-it"><input type="checkbox" value="${escH(x.email)}" ${sel.has(x.email)?'checked':''} onchange="mailConta()">
       <span><b>${escH(x.nome||x.email)}</b>${x.nome?`<small>${escH(x.email)}</small>`:''}</span></label>`).join('')
     :`<div class="mail-vazio">Nenhum e-mail cadastrado ainda.${souAdmin()?' Cadastre abaixo ou':' Peça a um admin para cadastrar'} na aba <b>Emails_NF</b> da planilha.</div>`;
-  modalRom(`<h2>✉️ Enviar romaneio para emissão de NF</h2>
+  modalRom(`<h2>✉️ ${u.teste?'Teste de e-mail — dados simulados':'Enviar romaneio para emissão de NF'}</h2>
+    ${u.teste?`<div class="alerta" style="background:#FDECEA;color:#B42318"><b>Teste:</b> 17 peças simuladas (3 VPF452, 3 JPF352, 4 GLF462, 7 JPF350 — todas M10), com os códigos, descrições e valores da aba Codigos_CIGAM. Nada é apontado. O assunto, os arquivos e o PDF saem marcados como TESTE. Marque só o seu e-mail.</div>`:''}
     <div class="mail-anexos">${u.pdf?`📄 <a href="${u.pdfUrl}" download="${escH(u.nomePdf)}">${escH(u.nomePdf)}</a> <span class="muted">solicitação de NF${u.resumo.valor_nf?' · '+brl(u.resumo.valor_nf):''}</span><br>`
         :`<span class="erro">Não foi possível gerar o PDF da solicitação de NF (${escH(u.pdfErro||'')}). O e-mail vai só com o Excel.</span><br>`}
       📊 ${escH(u.nome)} <span class="muted">${u.resumo.janelas} janela(s) · ${u.resumo.modulos} módulo(s) · envio ${BRc(u.data)}</span></div>
@@ -1571,6 +1581,7 @@ async function gerarPdfNF(nf){
   doc.addImage(NF_LOGO_TOPO,'PNG',X0,6,140,23.2,'nfTopo','FAST');
   doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.text('SOLICITAÇÃO DE NOTA FISCAL',105,36,{align:'center'}); doc.text('REMESSA PARA BENEFICIAMENTO',105,41,{align:'center'});
   doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(80); doc.text('Data: '+BRc(nf.data),105,45.5,{align:'center'});
+  if(nf.teste){ doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(200,30,30); doc.text('TESTE — DADOS SIMULADOS — NÃO EMITIR NF',198,27,{align:'right'}); doc.setTextColor(0); }
   y=49;
   secao('Remetente:'); const R_=F.remetente;
   linha([[45,'Nome',L],[145,R_.nome]]); linha([[45,'Endereço',L],[145,R_.endereco]],6.2);
@@ -1617,12 +1628,12 @@ async function enviarEmailRom(){
   b.disabled=true; b.textContent='Enviando...'; err.textContent='';
   const r=await apiPost('action=esq_rom_email&para='+encodeURIComponent(JSON.stringify(para))+'&data='+encodeURIComponent(u.data)+'&nome_arquivo='+encodeURIComponent(u.nome)+
     (u.pdf?'&pdf='+encodeURIComponent(u.pdf)+'&nome_pdf='+encodeURIComponent(u.nomePdf):'')+
-    '&resumo='+encodeURIComponent(JSON.stringify(u.resumo))+'&obs='+encodeURIComponent(document.getElementById('mail-obs').value||'')+
+    (u.teste?'&teste=1':'')+'&resumo='+encodeURIComponent(JSON.stringify(u.resumo))+'&obs='+encodeURIComponent((u.teste?'TESTE — dados simulados, não emitir NF. ':'')+(document.getElementById('mail-obs').value||''))+
     '&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||'')+
     '&arquivo='+encodeURIComponent(u.b64));
   if(!r||!r.ok){ err.textContent=(r&&r.erro)||'Não foi possível enviar o e-mail. O Excel já foi baixado: dá para mandar à mão.'; mailConta(); return; }
   fecharOv('ov-rom'); ROM_ULTIMO=null;
-  const st=document.getElementById('status'); if(st) st.textContent=`Romaneio de ${BRc(u.data)} enviado por e-mail para emissão de NF: ${r.para.join(', ')}.`;
+  const st=document.getElementById('status'); if(st) st.textContent=u.teste?`E-mail de TESTE (dados simulados) enviado para: ${r.para.join(', ')}.`:`Romaneio de ${BRc(u.data)} enviado por e-mail para emissão de NF: ${r.para.join(', ')}.`;
 }
 function romSelecionados(){ return [...document.querySelectorAll('#ov-rom .rom-g input:checked')].flatMap(cb=>ROM_GRUPOS[+cb.dataset.i].its); }
 function romResumo(){ const el=document.getElementById('rom-tot'); if(!el) return; const its=romSelecionados();
@@ -1630,59 +1641,64 @@ function romResumo(){ const el=document.getElementById('rom-tot'); if(!el) retur
   const nm=new Set(its.map(it=>it.modulo+'§'+it.d1)).size;
   el.innerHTML=`<b>${its.length}</b> janela(s) em <b>${nm}</b> módulo(s) · <b>${a.toFixed(2).replace('.',',')}</b> m² · ≈ <b>${p.toLocaleString('pt-BR',{maximumFractionDigits:1})}</b> kg${semp?` <span class="muted">(${semp} sem peso no caderno)</span>`:''}`;
   const b=document.getElementById('rom-ok'); if(b) b.disabled=!its.length; }
+/* monta o romaneio (Excel) e os dados da solicitação de NF; teste = dados simulados */
+async function montarRomaneio(its,data,teste){
+  const X=await carregarXlsx();
+  const usu=sessionStorage.getItem('esq_nome')||sessionStorage.getItem('esq_user')||'';
+  const cod=it=>chaveProjeto(it.codigo)||codigoEsq(it.codigo)||it.codigo.toUpperCase();
+  const comp=it=>complementos(it.codigo).map(([t,r])=>r).join(' + ');
+  const r2=v=>Math.round(v*100)/100, r1=v=>Math.round(v*10)/10;
+  // linhas por módulo + código (quantidade somada)
+  const lin=[], idx={};
+  its.forEach(it=>{ const k=it.modulo+'§'+it.d1+'§'+it.codigo+'§'+(it.marco||''); let x=idx[k];
+    if(!x){ const d=dimCad(it.codigo)||[null,null,null,'']; x=idx[k]={it,d,q:0,mont:''}; lin.push(x); }
+    x.q++; const m=(it.status||{}).montada; if(m&&(!x.mont||m>x.mont)) x.mont=m; });
+  let qt=0,at=0,pt=0;
+  const corpo=lin.map(x=>{ const [L,A,P,nome]=x.d, au=L&&A?r2(L*A/10000):null, ar=au!=null?r2(au*x.q):null, pr=P?r1(P*x.q):null;
+    qt+=x.q; at+=ar||0; pt+=pr||0; at=r2(at); pt=r1(pt);
+    return [x.it.modulo,BRc(x.it.d1),BRc(x.it.c.prazos.pintada||x.it.d1),tipologia(x.it),codCigam(x.it),nome||((PROJETOS[cod(x.it)]||[])[1]||'(código fora do caderno R04)'),x.q,L,A,au,ar,P,pr,BRc(x.mont),comp(x.it),'']; });
+  const semCig=[...new Set(lin.filter(x=>!codCigam(x.it)).map(x=>tipologia(x.it)))];
+  // o romaneio traz só o total por tipo de esquadria (família) e, dentro dele, por código — com subtotais e total geral
+  const FAM=[['Janela',/^J[A-Z]*\d/],['Grade fixa',/^G[A-Z]*\d/],['Visor',/^V[A-Z]*\d/],['Tela',/^TE\d/]];
+  const famDe=c=>{ const f=FAM.find(([,re])=>re.test(c)); return f?f[0]:'Outros'; };
+  const ORD=FAM.map(f=>f[0]).concat('Outros');
+  const rc={}; lin.forEach(x=>{ const k=tipologia(x.it); const y=rc[k]=rc[k]||{k,c:k,cig:codCigam(x.it),fam:famDe(cod(x.it)),nome:x.d[3]||'',q:0,a:0,p:0,dim:!!(x.d[0]&&x.d[1]),mods:{}};
+    y.q+=x.q; y.a+=x.d[0]&&x.d[1]?x.d[0]*x.d[1]/10000*x.q:0; y.p+=x.d[2]?x.d[2]*x.q:0; y.mods[x.it.modulo]=(y.mods[x.it.modulo]||0)+x.q; });
+  const cab=['Tipo','Código (tipologia)','Código CIGAM','Descrição (caderno R04)','Qtd.','Área total (m²)','Peso total estimado (kg)','Módulos'];
+  const tab=[];
+  ORD.forEach(f=>{ const ys=Object.values(rc).filter(y=>y.fam===f).sort((a,b)=>a.k.localeCompare(b.k)); if(!ys.length) return;
+    ys.forEach(y=>tab.push([f,y.c,y.cig,y.nome||'(código fora do caderno R04)',y.q,y.dim?r2(y.a):null,y.p?r1(y.p):null,Object.entries(y.mods).map(([m,n])=>n>1?`${m} ×${n}`:m).join(', ')]));
+    tab.push(['Subtotal '+f,'','','',ys.reduce((s,y)=>s+y.q,0),r2(ys.reduce((s,y)=>s+(y.dim?y.a:0),0)),r1(ys.reduce((s,y)=>s+y.p,0))||null,'']); tab.push([]); });
+  tab.push(['TOTAL GERAL','','','',qt,r2(at),pt,'']);
+  const topo=[[teste?'ROMANEIO DE ENVIO PARA PINTURA — TESTE (DADOS SIMULADOS — NÃO EMITIR NF)':'ROMANEIO DE ENVIO PARA PINTURA — ESQUADRIAS (total por tipo)'],[],
+    ['Data de envio',BRc(data)],['Gerado em',BRc(HOJE)+(usu?' por '+usu:'')],['Janelas',qt],['Módulos',new Set(its.map(it=>it.modulo+'§'+it.d1)).size],
+    ['Área total (m²)',r2(at)],['Peso total estimado (kg)',pt],[],cab];
+  const aoa=topo.concat(tab,[[],['Especificação de pintura (caderno de esquadrias R04)'],...TINTA_CAD,[],
+    ['Observações'],['Medidas e peso por código do caderno de esquadrias R04. O peso é a média do caderno para o código e varia com a espessura do batente/marco — use como estimativa.']],
+    semCig.length?[[`Sem código CIGAM (${semCig.length}): ${semCig.join(', ')} — preencha na aba Codigos_CIGAM da planilha.`]]:[]);
+  const ws=X.utils.aoa_to_sheet(aoa);
+  ws['!cols']=[{wch:18},{wch:16},{wch:14},{wch:48},{wch:6},{wch:12},{wch:14},{wch:50}];
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:7}}];
+  const wb=X.utils.book_new(); X.utils.book_append_sheet(wb,ws,'Romaneio');
+  const nomeArq=`${teste?'TESTE_':''}romaneio_pintura_${data}.xlsx`;
+  // solicitação de NF da pintura: uma linha por código CIGAM (descrição do CIGAM, UN, valor unitário da aba Codigos_CIGAM)
+  const nfG={}; lin.forEach(x=>{ const inf=cigamInfo(x.it), tip=tipologia(x.it), k=inf.cod||('?'+tip);
+    const g=nfG[k]=nfG[k]||{cod:inf.cod||'',desc:inf.desc||'',descCad:x.d[3]||'',valor:inf.valor||null,qtd:0,tips:[],ord:ORD.indexOf(famDe(cod(x.it)))};
+    g.qtd+=x.q; if(!g.tips.includes(tip)) g.tips.push(tip); });
+  const nfLin=Object.values(nfG).sort((a,b)=>a.ord-b.ord||a.tips[0].localeCompare(b.tips[0]));
+  ROM_ULTIMO={b64:X.write(wb,{bookType:'xlsx',type:'base64'}),nome:nomeArq,data,teste:!!teste,
+    nf:{linhas:nfLin,peso:pt,volumes:qt,data,teste:!!teste},
+    resumo:{janelas:qt,modulos:new Set(its.map(it=>it.modulo+'§'+it.d1)).size,area:r2(at),peso:pt,linhas:tab.filter(l=>l.length),
+      valor_nf:Math.round(nfLin.reduce((s,l)=>s+(l.valor?l.valor*l.qtd:0),0)*100)/100}};
+  return {X,wb,nomeArq};
+}
 async function gerarRomaneio(){
   const its=romSelecionados(), data=document.getElementById('rom-data').value||HOJE, err=document.getElementById('rom-erro'), btn=document.getElementById('rom-ok');
   if(!its.length) return;
   const marcar=!!(document.getElementById('rom-marcar')||{}).checked;
   btn.disabled=true; const txt=btn.textContent; btn.textContent='Gerando...'; err.textContent='';
   try{
-    const X=await carregarXlsx();
-    const usu=sessionStorage.getItem('esq_nome')||sessionStorage.getItem('esq_user')||'';
-    const cod=it=>chaveProjeto(it.codigo)||codigoEsq(it.codigo)||it.codigo.toUpperCase();
-    const comp=it=>complementos(it.codigo).map(([t,r])=>r).join(' + ');
-    const r2=v=>Math.round(v*100)/100, r1=v=>Math.round(v*10)/10;
-    // linhas por módulo + código (quantidade somada)
-    const lin=[], idx={};
-    its.forEach(it=>{ const k=it.modulo+'§'+it.d1+'§'+it.codigo+'§'+(it.marco||''); let x=idx[k];
-      if(!x){ const d=dimCad(it.codigo)||[null,null,null,'']; x=idx[k]={it,d,q:0,mont:''}; lin.push(x); }
-      x.q++; const m=(it.status||{}).montada; if(m&&(!x.mont||m>x.mont)) x.mont=m; });
-    let qt=0,at=0,pt=0;
-    const corpo=lin.map(x=>{ const [L,A,P,nome]=x.d, au=L&&A?r2(L*A/10000):null, ar=au!=null?r2(au*x.q):null, pr=P?r1(P*x.q):null;
-      qt+=x.q; at+=ar||0; pt+=pr||0; at=r2(at); pt=r1(pt);
-      return [x.it.modulo,BRc(x.it.d1),BRc(x.it.c.prazos.pintada||x.it.d1),tipologia(x.it),codCigam(x.it),nome||((PROJETOS[cod(x.it)]||[])[1]||'(código fora do caderno R04)'),x.q,L,A,au,ar,P,pr,BRc(x.mont),comp(x.it),'']; });
-    const semCig=[...new Set(lin.filter(x=>!codCigam(x.it)).map(x=>tipologia(x.it)))];
-    // o romaneio traz só o total por tipo de esquadria (família) e, dentro dele, por código — com subtotais e total geral
-    const FAM=[['Janela',/^J[A-Z]*\d/],['Grade fixa',/^G[A-Z]*\d/],['Visor',/^V[A-Z]*\d/],['Tela',/^TE\d/]];
-    const famDe=c=>{ const f=FAM.find(([,re])=>re.test(c)); return f?f[0]:'Outros'; };
-    const ORD=FAM.map(f=>f[0]).concat('Outros');
-    const rc={}; lin.forEach(x=>{ const k=tipologia(x.it); const y=rc[k]=rc[k]||{k,c:k,cig:codCigam(x.it),fam:famDe(cod(x.it)),nome:x.d[3]||'',q:0,a:0,p:0,dim:!!(x.d[0]&&x.d[1]),mods:{}};
-      y.q+=x.q; y.a+=x.d[0]&&x.d[1]?x.d[0]*x.d[1]/10000*x.q:0; y.p+=x.d[2]?x.d[2]*x.q:0; y.mods[x.it.modulo]=(y.mods[x.it.modulo]||0)+x.q; });
-    const cab=['Tipo','Código (tipologia)','Código CIGAM','Descrição (caderno R04)','Qtd.','Área total (m²)','Peso total estimado (kg)','Módulos'];
-    const tab=[];
-    ORD.forEach(f=>{ const ys=Object.values(rc).filter(y=>y.fam===f).sort((a,b)=>a.k.localeCompare(b.k)); if(!ys.length) return;
-      ys.forEach(y=>tab.push([f,y.c,y.cig,y.nome||'(código fora do caderno R04)',y.q,y.dim?r2(y.a):null,y.p?r1(y.p):null,Object.entries(y.mods).map(([m,n])=>n>1?`${m} ×${n}`:m).join(', ')]));
-      tab.push(['Subtotal '+f,'','','',ys.reduce((s,y)=>s+y.q,0),r2(ys.reduce((s,y)=>s+(y.dim?y.a:0),0)),r1(ys.reduce((s,y)=>s+y.p,0))||null,'']); tab.push([]); });
-    tab.push(['TOTAL GERAL','','','',qt,r2(at),pt,'']);
-    const topo=[['ROMANEIO DE ENVIO PARA PINTURA — ESQUADRIAS (total por tipo)'],[],
-      ['Data de envio',BRc(data)],['Gerado em',BRc(HOJE)+(usu?' por '+usu:'')],['Janelas',qt],['Módulos',new Set(its.map(it=>it.modulo+'§'+it.d1)).size],
-      ['Área total (m²)',r2(at)],['Peso total estimado (kg)',pt],[],cab];
-    const aoa=topo.concat(tab,[[],['Especificação de pintura (caderno de esquadrias R04)'],...TINTA_CAD,[],
-      ['Observações'],['Medidas e peso por código do caderno de esquadrias R04. O peso é a média do caderno para o código e varia com a espessura do batente/marco — use como estimativa.']],
-      semCig.length?[[`Sem código CIGAM (${semCig.length}): ${semCig.join(', ')} — preencha na aba Codigos_CIGAM da planilha.`]]:[]);
-    const ws=X.utils.aoa_to_sheet(aoa);
-    ws['!cols']=[{wch:18},{wch:16},{wch:14},{wch:48},{wch:6},{wch:12},{wch:14},{wch:50}];
-    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:7}}];
-    const wb=X.utils.book_new(); X.utils.book_append_sheet(wb,ws,'Romaneio');
-    const nomeArq=`romaneio_pintura_${data}.xlsx`;
-    // solicitação de NF da pintura: uma linha por código CIGAM (descrição do CIGAM, UN, valor unitário da aba Codigos_CIGAM)
-    const nfG={}; lin.forEach(x=>{ const inf=cigamInfo(x.it), tip=tipologia(x.it), k=inf.cod||('?'+tip);
-      const g=nfG[k]=nfG[k]||{cod:inf.cod||'',desc:inf.desc||'',descCad:x.d[3]||'',valor:inf.valor||null,qtd:0,tips:[],ord:ORD.indexOf(famDe(cod(x.it)))};
-      g.qtd+=x.q; if(!g.tips.includes(tip)) g.tips.push(tip); });
-    const nfLin=Object.values(nfG).sort((a,b)=>a.ord-b.ord||a.tips[0].localeCompare(b.tips[0]));
-    ROM_ULTIMO={b64:X.write(wb,{bookType:'xlsx',type:'base64'}),nome:nomeArq,data,
-      nf:{linhas:nfLin,peso:pt,volumes:qt,data},
-      resumo:{janelas:qt,modulos:new Set(its.map(it=>it.modulo+'§'+it.d1)).size,area:r2(at),peso:pt,linhas:tab.filter(l=>l.length),
-        valor_nf:Math.round(nfLin.reduce((s,l)=>s+(l.valor?l.valor*l.qtd:0),0)*100)/100}};
+    const {X,wb,nomeArq}=await montarRomaneio(its,data,false);
     X.writeFile(wb,nomeArq);
     if(marcar){
       btn.textContent='Marcando como enviadas...';
