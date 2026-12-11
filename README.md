@@ -16,7 +16,9 @@ Dashboard para apontar, por esquadria, as etapas **chaparia solicitada → chapa
 
 - `index.html` — o dashboard (vai para o GitHub Pages)
 - `Code.gs` — o Apps Script (vai para a planilha, **não** para o GitHub)
-- `projetos/` — 99 PDFs, um por código de esquadria, tirados do Caderno de Esquadrias Metálicas R02 (vai para o GitHub, com a pasta)
+- `projetos/` — 99 PDFs, um por código de esquadria, tirados do Caderno de Esquadrias Metálicas R04 (vai para o GitHub, com a pasta)
+  - **Revisão do caderno: R04 (30/11/2026).** Da R02 para a R04 mudaram só as tabelas de quantidade (raios 02 a 05 e 11) e saiu a tabela do raio 14 (Administração). Os desenhos de cada código são idênticos (conferido página a página), então os PDFs de `projetos/` não mudaram.
+  - No app, a R04 mudou só o peso médio de 4 códigos: JVF301 147,5 kg (era 189,7), JVF303 44,6 (era 47,7), PF164D 96,1 (era 101,7) e PF164E 96,1 (era 90,1). O JVF307 saiu das tabelas, então ficou com o peso da R02 (97,3 kg).
 
 ## Instalação
 
@@ -75,7 +77,7 @@ uma *Solicitação de compra* marcada antes é mantida. Saldo de portas funciona
 
 ## Complemento recebido (vidro / policarbonato / tela)
 
-Os códigos que, pelo caderno R02, levam complemento comprado à parte mostram um selo abaixo de *Chaparia solicitada*.
+Os códigos que, pelo caderno R04, levam complemento comprado à parte mostram um selo abaixo de *Chaparia solicitada*.
 
 - **Para apontar:** no Apontamento, clique no selo e escolha a data. Para várias de uma vez, selecione as esquadrias e escolha **Complemento recebido** na barra de baixo; as que não levam complemento são ignoradas.
 - **Selo:** fica verde com ✓ e a data quando o complemento é recebido.
@@ -120,7 +122,7 @@ A aba mostra os dias úteis de cada etapa e, ao lado, os prazos que resultam (co
 - **Quem altera:** só o usuário **master** (coluna D da aba Usuarios). Os outros perfis veem os valores, mas não editam.
 - **Salvar:** grava na aba **Parametros** da planilha, então vale para todos, e recalcula todos os prazos na hora. Registra quem alterou e quando.
 - **Voltar ao padrão:** preenche os valores padrão; é preciso clicar em Salvar para valer.
-- **Etapa Acessórios montados:** existe só nas janelas cujo código leva complemento no caderno R02. A janela sem complemento termina na pintura (Data 1) e não ganha os dias de acessórios.
+- **Etapa Acessórios montados:** existe só nas janelas cujo código leva complemento no caderno R04. A janela sem complemento termina na pintura (Data 1) e não ganha os dias de acessórios.
 - **Ao publicar esta versão:** as janelas com complemento passam a ter todos os prazos 3 du mais cedo. É normal aparecerem mais atrasadas e atenção. As janelas já pintadas passam para "Falta montar acessórios" até alguém apontar a nova etapa (dá para apontar em lote: selecione e escolha *Acessórios montados* na barra de baixo).
 
 ## Lista do Apontamento
@@ -151,12 +153,12 @@ Classificação como nas tabelas do caderno: **portas** = códigos que começam 
 
 ## Projeto de cada esquadria
 
-Ao lado de cada código aparece **📐 projeto**: abre as folhas de detalhamento daquele código (caderno R02) dentro da página, com zoom e **Abrir PDF**.
+Ao lado de cada código aparece **📐 projeto**: abre as folhas de detalhamento daquele código (caderno R04) dentro da página, com zoom e **Abrir PDF**.
 Para uma revisão nova do caderno, gere de novo a pasta `projetos/` (um PDF por código, nome = código sem hífen, ex.: `PF151E.pdf`, `JPF350.pdf`) e atualize a lista `PROJETOS` no `index.html`.
 
 ## Complementos (policarbonato, vidro, tela)
 
-Ao lado de *Chaparia solicitada* aparece o revestimento que a esquadria leva conforme o caderno R02
+Ao lado de *Chaparia solicitada* aparece o revestimento que a esquadria leva conforme o caderno R04
 (🔷 policarbonato · 🪟 vidro · 🛡️ vidro blindado · ▦ tela), com a especificação completa ao passar o mouse.
 Esses itens **não vêm na OC de chaparia** e precisam ser comprados à parte:
 - a faixa de *Chaparia não solicitada* mostra **Comprar junto (complementos)** por tipo e código;
@@ -239,7 +241,7 @@ As esquadrias saem das colunas de lista suspensa:
 
 **Como as células são lidas:**
 - Cada célula preenchida é **uma esquadria**. Duas unidades = escolher a tipologia em duas células.
-- O valor é a tipologia do caderno R02: código + marco. Por exemplo, `PF151-e-M10` vira o código **PF151-e** com batente/marco **M10**.
+- O valor é a tipologia do caderno R04: código + marco. Por exemplo, `PF151-e-M10` vira o código **PF151-e** com batente/marco **M10**.
 - A tipologia sem marco (ex.: `PC161-d`) também é aceita.
 
 **Como as colunas são encontradas:** pelo título mesclado "Produção Interna" / "Produção Externa" no cabeçalho. Se você acrescentar uma coluna e aumentar a mescla, o app passa a ler a coluna nova também.
@@ -387,9 +389,9 @@ Botão **🎨 Romaneio p/ pintura** no Programa de montagem (Visão geral) e na 
 - **Excel (uma aba, "Romaneio"): só o total por tipo.**
   - **Cabeçalho:** data de envio, quantidade de janelas e de módulos, área total e peso estimado.
   - **Tabela:** por tipo de esquadria (janela, grade fixa, visor, tela) e, dentro de cada tipo, por código: código CIGAM, descrição, quantidade, área, peso e os módulos. Subtotal por tipo e total geral.
-  - **No fim:** a especificação de pintura do caderno R02 (primer W-POXI CVP 315 · acabamento PU HPA 501 RAL 7033) e as observações.
+  - **No fim:** a especificação de pintura do caderno R04 (primer W-POXI CVP 315 · acabamento PU HPA 501 RAL 7033) e as observações.
   - A lista por módulo (Data 1, pintura pronta até, montada em, conferido) saiu do Excel. Os módulos continuam na coluna *Módulos* de cada código.
-- **Medidas e peso:** vêm do caderno R02 por código. O peso é a média do caderno para o código e varia com a espessura do marco, por isso aparece como estimado.
+- **Medidas e peso:** vêm do caderno R04 por código. O peso é a média do caderno para o código e varia com a espessura do marco, por isso aparece como estimado.
 
 ### E-mail do romaneio para emissão de NF (versão 2026-12-11.1)
 
@@ -479,7 +481,7 @@ O Excel **Baixar itens sem pedido** traz a coluna **Código CIGAM** ao lado da t
 
 **Onde fica:** aba **Carga semanal**, botão **🔷 Complementos a comprar (Excel)**, ao lado de "Baixar itens sem pedido". O botão respeita o filtro Todas / Portas / Janelas.
 
-**O que entra:** toda esquadria com complemento no caderno R02 (vidro, policarbonato, tela, vidro blindado) que ainda **não** tem "complemento recebido" apontado.
+**O que entra:** toda esquadria com complemento no caderno R04 (vidro, policarbonato, tela, vidro blindado) que ainda **não** tem "complemento recebido" apontado.
 
 **Ordem e prazo:** o arquivo vem na ordem da data em que o complemento precisa chegar.
 - **Janela:** fim da pintura, quando começa a montagem de acessórios (Data 1 − 3 du, com os parâmetros padrão).
