@@ -1502,7 +1502,7 @@ function abrirRomaneio(){
       <div class="rom-lista">${linhas}</div>
       <div class="rom-pe"><div class="rom-tot" id="rom-tot"></div>
         <label class="rom-dt">Data de envio <input type="date" id="rom-data" value="${HOJE}"></label>
-        ${pode?`<label class="rom-mk"><input type="checkbox" id="rom-marcar"> marcar as selecionadas como <b>Enviada p/ pintura</b> nesta data</label>`:''}</div>
+        ${pode?`<label class="rom-mk"><input type="checkbox" id="rom-marcar"> marcar já ao baixar como <b>Enviada p/ pintura</b> nesta data <span class="muted">(se enviar o e-mail da NF, isso acontece sozinho)</span></label>`:''}</div>
       <div class="mbtns">${souMaster()?`<button class="btn sec" style="margin-right:auto" title="Envia um e-mail com dados simulados — não mexe em nenhum apontamento" onclick="testarEmailRom()">🧪 Testar e-mail (dados simulados)</button>`:''}<button class="btn sec" onclick="fecharOv('ov-rom')">Cancelar</button><button class="btn" id="rom-ok" onclick="gerarRomaneio()">📥 Baixar romaneio (Excel)</button></div>
       <div class="erro" id="rom-erro"></div>`
     :`<p>Nenhuma janela com montagem feita aguardando envio para a pintura.</p><div class="mbtns">${souMaster()?`<button class="btn sec" style="margin-right:auto" onclick="testarEmailRom()">🧪 Testar e-mail (dados simulados)</button>`:''}<button class="btn" onclick="fecharOv('ov-rom')">Fechar</button></div>`}</div>`;
@@ -1538,6 +1538,8 @@ async function abrirEmailRom(marcar){
     :`<div class="mail-vazio">Nenhum e-mail cadastrado ainda.${souAdmin()?' Cadastre abaixo ou':' Peça a um admin para cadastrar'} na aba <b>Emails_NF</b> da planilha.</div>`;
   modalRom(`<h2>✉️ ${u.teste?'Teste de e-mail — dados simulados':'Enviar romaneio para emissão de NF'}</h2>
     ${u.teste?`<div class="alerta" style="background:#FDECEA;color:#B42318"><b>Teste:</b> 17 peças simuladas (3 VPF452, 3 JPF352, 4 GLF462, 7 JPF350 — todas M10), com os códigos, descrições e valores da aba Codigos_CIGAM. Nada é apontado. O assunto, os arquivos e o PDF saem marcados como TESTE. Marque só o seu e-mail.</div>`:''}
+    ${!u.teste&&(u.chaves||[]).length?`<div class="alerta" style="background:#EAF2FB;color:#1D4E89">${u.marcadas?`As ${u.chaves.length} janela(s) deste romaneio já estão como <b>Enviada p/ pintura</b>.`
+      :`Ao enviar, as <b>${u.chaves.length} janela(s)</b> deste romaneio passam de <i>enviar para a pintura</i> para <b>Enviada p/ pintura</b> (na pintura) em <b>${BRc(u.data)}</b>.`}</div>`:''}
     <div class="mail-anexos">${u.pdf?`📄 <a href="${u.pdfUrl}" download="${escH(u.nomePdf)}">${escH(u.nomePdf)}</a> <span class="muted">solicitação de NF${u.resumo.valor_nf?' · '+brl(u.resumo.valor_nf):''}</span><br>`
         :`<span class="erro">Não foi possível gerar o PDF da solicitação de NF (${escH(u.pdfErro||'')}). O e-mail vai só com o Excel.</span><br>`}
       📊 ${escH(u.nome)} <span class="muted">${u.resumo.janelas} janela(s) · ${u.resumo.modulos} módulo(s) · envio ${BRc(u.data)}</span></div>
@@ -1632,8 +1634,17 @@ async function enviarEmailRom(){
     '&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||'')+
     '&arquivo='+encodeURIComponent(u.b64));
   if(!r||!r.ok){ err.textContent=(r&&r.erro)||'Não foi possível enviar o e-mail. O Excel já foi baixado: dá para mandar à mão.'; mailConta(); return; }
+  // envio real: as janelas do romaneio vão para "Enviada p/ pintura" na data do romaneio
+  let marcou='';
+  if(!u.teste&&!u.marcadas&&(u.chaves||[]).length){
+    b.textContent='Marcando como enviadas...';
+    const ok=await gravar(u.chaves,'env_pintura',u.data);
+    marcou=ok?` · ${u.chaves.length} janela(s) passaram para Enviada p/ pintura em ${BRc(u.data)}.`
+      :' · ATENÇÃO: o e-mail foi enviado, mas não foi possível marcar as janelas como Enviada p/ pintura. Marque pelo Apontamento.';
+    if(ok) u.marcadas=true;
+  }
   fecharOv('ov-rom'); ROM_ULTIMO=null;
-  const st=document.getElementById('status'); if(st) st.textContent=u.teste?`E-mail de TESTE (dados simulados) enviado para: ${r.para.join(', ')}.`:`Romaneio de ${BRc(u.data)} enviado por e-mail para emissão de NF: ${r.para.join(', ')}.`;
+  const st=document.getElementById('status'); if(st) st.textContent=u.teste?`E-mail de TESTE (dados simulados) enviado para: ${r.para.join(', ')}.`:`Romaneio de ${BRc(u.data)} enviado por e-mail para emissão de NF: ${r.para.join(', ')}`+(marcou||'.');
 }
 function romSelecionados(){ return [...document.querySelectorAll('#ov-rom .rom-g input:checked')].flatMap(cb=>ROM_GRUPOS[+cb.dataset.i].its); }
 function romResumo(){ const el=document.getElementById('rom-tot'); if(!el) return; const its=romSelecionados();
@@ -1699,11 +1710,13 @@ async function gerarRomaneio(){
   btn.disabled=true; const txt=btn.textContent; btn.textContent='Gerando...'; err.textContent='';
   try{
     const {X,wb,nomeArq}=await montarRomaneio(its,data,false);
+    ROM_ULTIMO.chaves=its.map(it=>it.chave); ROM_ULTIMO.marcadas=false;
     X.writeFile(wb,nomeArq);
     if(marcar){
       btn.textContent='Marcando como enviadas...';
       const ok=await gravar(its.map(it=>it.chave),'env_pintura',data);
       if(!ok){ err.textContent='O Excel foi gerado, mas não foi possível marcar como enviadas. Tente de novo pelo Apontamento.'; btn.textContent=txt; btn.disabled=false; return; }
+      ROM_ULTIMO.marcadas=true;
     }
     if(podeApontar()) perguntarEmailRom(); else fecharOv('ov-rom');
   }catch(e){ err.textContent='Não foi possível gerar o Excel: '+e.message; btn.textContent=txt; btn.disabled=false; }

@@ -432,7 +432,13 @@ Quando você responde **Sim** ao e-mail, o app monta sozinho a **Solicitação d
 - **Se o PDF não for gerado** (por exemplo, sem internet para carregar o gerador): o e-mail vai só com o Excel.
 - **Bibliotecas:** o PDF é feito no navegador com jsPDF 2.5.1 (cdnjs), carregado só quando precisa. Os logos do modelo estão dentro do index.html.
 
-**Testar o e-mail com dados simulados (versão 2026-12-11.4):** na janela do romaneio, o botão **🧪 Testar e-mail (dados simulados)** aparece **só para o usuário master**, inclusive quando não há janela montada. O servidor também recusa o teste de quem não é master.
+**Envio real marca as janelas como Enviada p/ pintura:** quando o e-mail da NF é enviado com sucesso (o envio real, não o teste), as janelas do romaneio passam sozinhas para **Enviada p/ pintura** (na pintura), com a data de envio do romaneio, e saem da lista de "enviar para a pintura".
+- A janela do e-mail avisa antes: *"Ao enviar, as N janela(s) deste romaneio passam para Enviada p/ pintura em dd/mm"*.
+- Se você já marcou a caixa *"marcar já ao baixar como Enviada p/ pintura"*, elas não são marcadas de novo.
+- Se responder **Não** ao e-mail, nada é marcado (a não ser pela caixa ao baixar).
+- Se o e-mail sair mas a marcação falhar, a barra de status avisa para marcar pelo Apontamento.
+
+ (versão 2026-12-11.4):** na janela do romaneio, o botão **🧪 Testar e-mail (dados simulados)** aparece **só para o usuário master**, inclusive quando não há janela montada. O servidor também recusa o teste de quem não é master.
 - Simula 17 peças, como no modelo da solicitação: 3 VPF452, 3 JPF352, 4 GLF462 e 7 JPF350, todas M10.
 - Usa os códigos, descrições e valores **reais** da aba Codigos_CIGAM, então serve também para conferir o cadastro.
 - Nenhum e-mail vem marcado, para não ir para o fiscal por engano. Nada é apontado.
