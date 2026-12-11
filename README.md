@@ -52,7 +52,7 @@ As senhas ficam em texto na planilha — use senhas próprias deste sistema e re
 - **Programação de Esquadrias** — só leitura. O script procura o cabeçalho (Módulo, Esquadria, Data 1, Produção Interna, Produção Externa) nas 15 primeiras linhas. As esquadrias vêm das **listas suspensas** (veja "Listas suspensas"); a coluna Esquadria só é usada enquanto a lista da linha estiver vazia.
 - **Status_Esquadrias** — apontamentos (criada sozinha). Não renomeie as colunas. A coluna **O** (`acessorios`) guarda a data de *Acessórios montados* e é criada sozinha.
 - **Parametros** — dias de cada etapa. É criada na primeira vez que o master salva a aba ⚙ Parâmetros; sem ela, valem os padrões.
-- **Codigos_CIGAM** — código CIGAM de cada tipologia (criada sozinha; veja "Código CIGAM").
+- **Codigos_CIGAM** — código CIGAM de cada tipologia, descrição do CIGAM e (coluna F) valor unitário da NF (criada sozinha; veja "Código CIGAM").
 - **Emails_NF** — destinatários do e-mail do romaneio para emissão de NF (criada sozinha). **Emails_NF_Log** — registro de cada envio.
 - **Usuarios** — logins.
 - **Base_Programacao** — criada e ocultada sozinha. Guarda a programação já em andamento (linha a linha, com as chaves de cada esquadria). Não edite à mão.
@@ -410,6 +410,25 @@ Depois de baixar o romaneio, quem aponta (apontador, admin, master) vê a pergun
 - Cada envio fica na aba **Emails_NF_Log**: quando, quem enviou, para quem, data do romaneio, janelas e arquivo.
 - Limite: até 20 destinatários por envio e a cota diária de e-mails da conta Google (100 destinatários por dia em conta comum, 1.500 em Google Workspace).
 - Visualizador baixa o romaneio normalmente, mas não vê a pergunta do e-mail.
+
+### Solicitação de nota fiscal em PDF (versão 2026-12-11.2)
+
+Quando você responde **Sim** ao e-mail, o app monta sozinho a **Solicitação de Nota Fiscal — Remessa para Beneficiamento** (modelo USEPOXI) em PDF e anexa no e-mail, junto com o Excel do romaneio. Na janela do e-mail dá para abrir o PDF antes de enviar.
+
+- **Fixos** (do modelo): remetente Visia, destinatário e transportador USEPOXI.
+- **Do romaneio e da aba Codigos_CIGAM**, uma linha por código CIGAM:
+  - código = coluna B;
+  - descrição = **Descrição no CIGAM** (coluna C);
+  - quantidade = peças do romaneio;
+  - UND = sempre **UN**;
+  - V. UNIT = coluna **F – Valor unitário NF (R$)**, nova.
+- **Calculado:** V. TOTAL (qtd × valor), TOTAL (soma), peso total (estimativa do caderno, a mesma do romaneio), quantidade de volumes (= peças) e a data.
+- **Coluna F da aba Codigos_CIGAM:** é criada sozinha (título "Valor unitário NF (R$)"). Preencha uma vez por tipologia, com o valor por peça. Aceita `1509,23`, `1.509,23` ou `R$ 1.509,23`.
+- **Faltou código, descrição ou valor:** a janela do e-mail avisa qual tipologia está incompleta. O PDF sai com aquele campo em branco e o TOTAL soma só o que tem valor.
+  - Sem descrição do CIGAM, sai a do caderno.
+  - Se preferir, preencha a aba e gere o romaneio de novo antes de enviar.
+- **Se o PDF não for gerado** (por exemplo, sem internet para carregar o gerador): o e-mail vai só com o Excel.
+- **Bibliotecas:** o PDF é feito no navegador com jsPDF 2.5.1 (cdnjs), carregado só quando precisa. Os logos do modelo estão dentro do index.html.
 
 **Autorizar o envio (uma vez só):** depois de colar o Code.gs e salvar, no editor do Apps Script escolha a função **esqAutorizarEmail** na lista ao lado de "Executar", clique em **Executar** e aceite a permissão de enviar e-mail. Depois publique a nova versão. Sem essa autorização, o envio dá erro de permissão (o resto do app funciona).
 - Se o projeto tiver um `appsscript.json` com a lista `oauthScopes` preenchida, inclua `https://www.googleapis.com/auth/script.send_mail`.
