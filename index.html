@@ -360,6 +360,8 @@ button.ve{font-family:inherit;border:1px solid transparent;cursor:pointer;} butt
 }
 .cc-t[data-g]{cursor:pointer;border-bottom:1px dotted #98A2B3;} .cc-t[data-g]:hover{color:#1F4E8C;}
 .cardg.st .cc-x div{font-size:10.5px;} .cardg.st .cc-x b{font-weight:600;font-size:10.5px;line-height:1.25;}
+/* NF de chaparia */
+.nf-in{width:100%;padding:4px 6px;font-size:13px;} .nf-q{width:70px;}
 /* romaneio: e-mail para NF */
 .mail-anexos{font-size:13px;line-height:1.7;margin:4px 0 6px;} .mail-anexos a{color:#1D4E89;font-weight:600;}
 .mail-topo{display:flex;align-items:center;justify-content:space-between;margin:10px 0 4px;font-size:13px;}
@@ -450,6 +452,9 @@ span.mc{display:inline-block;font-size:10.5px;font-weight:700;color:#475467;back
   <h1>Esquadrias — Chaparia, Montagem e Pintura<span class="sub" id="sub">Prazos em dias úteis contados para trás a partir da Data 1</span></h1>
   <button class="tbtn" id="btn-oc" style="display:none" onclick="document.getElementById('in-oc').click()">📄 Importar OC</button>
   <input type="file" id="in-oc" accept="application/pdf,.pdf" style="display:none" onchange="importarOC(this.files[0]);this.value=''">
+  <button class="tbtn" id="btn-nf" style="display:none" onclick="abrirMenuNF()">🧾 Importar NF de chaparia</button>
+  <input type="file" id="in-nf" accept=".xml,text/xml,application/xml,.pdf,application/pdf,image/*" style="display:none" onchange="importarNF(this.files[0]);this.value=''">
+  <input type="file" id="in-nf-foto" accept="image/*" capture="environment" style="display:none" onchange="importarNF(this.files[0]);this.value=''">
   <span id="user-lbl"></span>
   <button class="tbtn" onclick="carregar()">⟳ Atualizar</button>
 </div>
@@ -612,7 +617,7 @@ async function api(params){ try{ return await jsonp(params); }catch(_){}
 async function apiPost(params){ try{ const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:params}); if(r.ok) return JSON.parse(await r.text()); }catch(_){} return await api(params); }
 
 /* ===== estado ===== */
-let ITENS=[]; let SALDOS=[]; let CIGAM={}; let EMAILS=[]; let ROM_ULTIMO=null;
+let ITENS=[]; let SALDOS=[]; let CIGAM={}; let EMAILS=[]; let ROM_ULTIMO=null; let NFS=[]; let NF_ATUAL=null;
 /* Portas x Janelas (como nas tabelas do caderno: portas = PF, PC, PGF, POF, PM; janelas = JPF, JVF, VPF, GLF, GF, GPF, VBF, TE) */
 let FILTRO_TIPO=''; try{ FILTRO_TIPO=localStorage.getItem('esq_tipo')||''; }catch(_){}
 function tipoEsq(cod){ const m=String(cod||'').toUpperCase().match(/[A-Z]+/); const f=m?m[0]:''; return /^P/.test(f)?'porta':(f?'janela':''); }
@@ -689,14 +694,14 @@ async function carregar(){
   if(!sessionStorage.getItem('esq_user')){ mostrarTelaLogin(); return; }
   const r=await apiPost('action=esq_listar&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||''));
   if(r&&r.login){ sair(); return; }
-  const VERSAO_MIN='2026-12-11.2'; const av0=document.getElementById('aviso-versao');
+  const VERSAO_MIN='2026-12-16.1'; const av0=document.getElementById('aviso-versao');
   if(r&&r.ok&&(!r.versao||r.versao<VERSAO_MIN)){ av0.style.display='block'; av0.innerHTML='<b>⚠ O Apps Script publicado está desatualizado</b> (versão '+(r.versao||'antiga')+'). Saldo de OC, complemento recebido e outras funções não vão funcionar. Cole o Code.gs novo e publique uma <b>Nova versão</b> em Implantar → Gerenciar implantações.'; }
   else av0.style.display='none';
   if(!r||!r.ok){ document.getElementById('status').textContent='Não foi possível ler a programação: '+((r&&r.erro)||'sem resposta do servidor')+'.'; return; }
   (r.feriados||[]).forEach(f=>FERIADOS.add(f));
   if(r.parametros){ PARAM={...PARAM_PADRAO,...r.parametros}; PARAM_INFO=r.param_info||null; montarEtapas(); }
   ITENS=r.itens.map(it=>({...it}));
-  SALDOS=r.saldos||[]; CIGAM=r.cigam||{}; EMAILS=r.emails||[];
+  SALDOS=r.saldos||[]; CIGAM=r.cigam||{}; EMAILS=r.emails||[]; NFS=r.nfs||[];
   const auto=r.consumidos_auto||[];
   if(auto.length){ const g={}; auto.forEach(a=>{ const k='OC '+a.oc; (g[k]=g[k]||[]).push(a.modulo+' '+a.codigo); });
     setTimeout(()=>{ document.getElementById('status').innerHTML='✅ <b>'+auto.length+' esquadria(s)</b> receberam pedido automaticamente do saldo: '+Object.entries(g).map(([k,v])=>k+' → '+v.join(', ')).join(' · '); },0); }
@@ -2209,7 +2214,8 @@ async function pdfParaLinhas(buf){
 }
 const dataBRIso=s=>{ const m=String(s||'').match(/(\d{2})\/(\d{2})\/(\d{2,4})/); if(!m) return ''; const a=m[3].length===2?'20'+m[3]:m[3]; return a+'-'+m[2]+'-'+m[1]; };
 // "JANELA DE FERRO JPF-350 200 x 60" -> JPF350 ; "PF-151D" / "PF151-d" -> PF151D
-function codigoEsq(txt){ const m=String(txt||'').toUpperCase().match(/\b([A-Z]{2,4})\s?-?\s?(\d{3})(?:\s?-?\s?([DE]))?(?![A-Z0-9])/); return m?m[1]+m[2]+(m[3]||''):''; }
+function codigoEsq(txt){ const s=String(txt||'').toUpperCase(); const m=s.match(/\b([A-Z]{2,4})\s?-?\s?(\d{3})(?:\s?-?\s?([DE]))?(?![A-Z0-9])/); if(m) return m[1]+m[2]+(m[3]||'');
+  const t=s.match(/\b(TE)\s?-?\s?(\d{2})(?![A-Z0-9])/); return t?t[1]+t[2]:''; }   // telas: TE05, TE09, TE10
 function interpretarOC(linhas){
   const txt=linhas.join('\n');
   const oc={num:(txt.match(/Pedido\s+(\d{3,})/)||[])[1]||'', data:dataBRIso((txt.match(/Data do Pedido\s+(\d{2}\/\d{2}\/\d{2,4})/)||[])[1]),
@@ -2252,6 +2258,159 @@ function distribuirOC(oc,vinc){
   return porItem;
 }
 let OC_ATUAL=null;
+/* ===================== NF DE CHAPARIA RECEBIDA: lê XML, PDF (DANFE) ou foto e dá baixa de "Chaparia recebida" ===================== */
+const VISIA_CNPJ='35990791000129';
+function abrirMenuNF(){
+  if(!podeApontar()){ alert('Seu perfil não dá baixa de chaparia.'); return; }
+  const ov=document.createElement('div'); ov.className='overlay'; ov.id='ov-nfm'; ov.onclick=e=>{ if(e.target===ov) fecharOv('ov-nfm'); };
+  ov.innerHTML=`<div class="modal"><h2>🧾 Importar NF de chaparia</h2>
+    <p class="muted small">O app lê a nota, mostra quais esquadrias recebem a chaparia e só grava depois que você confirmar.</p>
+    <div style="display:grid;gap:8px;margin-top:10px">
+      <button class="btn" onclick="fecharOv('ov-nfm');document.getElementById('in-nf').click()">📎 Escolher arquivo — XML, PDF ou foto</button>
+      <button class="btn sec" onclick="fecharOv('ov-nfm');document.getElementById('in-nf-foto').click()">📷 Tirar foto da nota</button></div>
+    <p class="muted small" style="margin-top:10px">O <b>XML</b> é o mais confiável. Na foto, deixe a nota reta, inteira e bem iluminada; confira os itens antes de confirmar.</p>
+    <div class="mbtns"><button class="btn sec" onclick="fecharOv('ov-nfm')">Cancelar</button></div></div>`;
+  document.body.appendChild(ov);
+}
+const numBR=s=>parseFloat(String(s||'').replace(/\./g,'').replace(',','.'))||0;
+// XML da NF-e (padrão SEFAZ): número, série, emissão, emitente e itens (xProd + infAdProd, qCom, xPed)
+function nfDeXML(txt){
+  const d=new DOMParser().parseFromString(txt,'application/xml');
+  if(d.getElementsByTagName('parsererror').length) throw new Error('o arquivo não é um XML válido');
+  const inf=d.getElementsByTagName('infNFe')[0]; if(!inf) throw new Error('não é XML de NF-e');
+  const g=(el,t)=>{ const x=el&&el.getElementsByTagName(t)[0]; return x?x.textContent.trim():''; };
+  const emit=inf.getElementsByTagName('emit')[0];
+  const nf={origem:'XML',chave:(inf.getAttribute('Id')||'').replace(/\D/g,''),numero:String(+g(inf,'nNF')||''),serie:String(+g(inf,'serie')||''),
+    emissao:(g(inf,'dhEmi')||g(inf,'dEmi')).slice(0,10),cnpj:g(emit,'CNPJ'),emitente:g(emit,'xNome'),extra:g(inf,'infCpl'),itens:[]};
+  [...inf.getElementsByTagName('det')].forEach(det=>{ const pr=det.getElementsByTagName('prod')[0];
+    nf.itens.push({cprod:g(pr,'cProd'),desc:[g(pr,'xProd'),g(det,'infAdProd')].filter(Boolean).join(' '),qtd:parseFloat(g(pr,'qCom'))||0,un:g(pr,'uCom'),ped:[g(pr,'xPed'),g(pr,'nItemPed')].join(' ')}); });
+  return nf;
+}
+// texto da DANFE (PDF ou foto): cabeçalho pela chave de acesso / rótulos; itens = blocos que começam numa linha com quantidade (n,nnnn)
+function nfDeTexto(linhas,origem){
+  const txt=linhas.join('\n'), T=txt.toUpperCase();
+  const nf={origem,chave:'',numero:'',serie:'',emissao:'',cnpj:'',emitente:'',extra:'',itens:[]};
+  const ch=(txt.replace(/[^\d\n]+/g,' ').match(/(?:\d{4} ?){11}/g)||[]).map(x=>x.replace(/\D/g,'')).find(x=>x.length===44);
+  if(ch){ nf.chave=ch; nf.cnpj=ch.slice(6,20); nf.serie=String(+ch.slice(22,25)); nf.numero=String(+ch.slice(25,34)); }
+  if(!nf.numero){ const m=T.match(/N[ºO°.]*\s*(\d{3})[.,\s]{1,3}(\d{3})[.,\s]{1,3}(\d{3})(?!\d)/); if(m) nf.numero=String(+(m[1]+m[2]+m[3])); }
+  if(!nf.serie){ const m=T.match(/S[ÉE]RIE[:.\s]*(\d{1,3})\b/); if(m) nf.serie=String(+m[1]); }
+  if(!nf.cnpj){ const c=(txt.match(/\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/g)||[]).map(x=>x.replace(/\D/g,'')).find(x=>x.length===14&&x!==VISIA_CNPJ); if(c) nf.cnpj=c; }
+  const ie=T.search(/EMISS[ÃA]O/); const md=(ie>=0?txt.slice(ie):txt).match(/(\d{2})\/(\d{2})\/(\d{4})/); if(md) nf.emissao=md[3]+'-'+md[2]+'-'+md[1];
+  if(/A[ÇC]O\s*(E|&)\s*LASER/i.test(txt)){ nf.emitente='AÇO E LASER COMÉRCIO DE CHAPAS METÁLICAS LTDA'; if(!nf.cnpj) nf.cnpj='33524326000177'; }   // fornecedor de chaparia
+  // itens: entre "DADOS DOS PRODUTOS" e "DADOS ADICIONAIS"/"ISSQN"
+  let ini=linhas.findIndex(l=>/DADOS\s+DOS\s+PRODUTOS/i.test(l)), fim=linhas.findIndex((l,i)=>i>ini&&/DADOS\s+ADICIONAIS|C[ÁA]LCULO\s+DO\s+ISSQN|INFORMA[ÇC][ÕO]ES\s+COMPLEMENTARES/i.test(l));
+  const sec=linhas.slice(ini>=0?ini+1:0,fim>ini?fim:linhas.length);
+  let at=null;
+  sec.forEach(l=>{ const q=l.match(/(?:^|\s)(\d{1,3}(?:\.\d{3})*,\d{4})(?=\s|$)/);
+    if(q){ if(at) nf.itens.push(at); at={cprod:(l.match(/^\s*(\d{2,})\s*-/)||[])[1]||'',desc:l,qtd:numBR(q[1]),un:'',ped:''}; }
+    else if(at) at.desc+=' '+l; });
+  if(at) nf.itens.push(at);
+  nf.extra=linhas.slice(fim>0?fim:linhas.length).join(' ');
+  return nf;
+}
+// códigos de esquadria que existem no painel (evita confundir "CST 000", "CFOP 5101"...)
+function codigoNF(desc){
+  const s=String(desc||'').toUpperCase(), re=/\b([A-Z]{2,4})\s?-?\s?(\d{3})(?:\s?-?\s?([DE]))?(?![A-Z0-9])|\b(TE)\s?-?\s?(\d{2})(?![A-Z0-9])/g; let m;
+  while((m=re.exec(s))){ const c=m[4]?m[4]+m[5]:m[1]+m[2]+(m[3]||''); if(ITENS.some(it=>!it.saldo&&casaCodigo(c,it.codigo))) return c; }
+  return '';
+}
+async function carregarTesseract(){ if(window.Tesseract) return window.Tesseract;
+  await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload=res; s.onerror=()=>rej(new Error('não carregou o leitor de imagem (sem internet?)')); document.head.appendChild(s); });
+  return window.Tesseract; }
+async function nfDeFoto(file,aviso){
+  const img=await createImageBitmap(file);
+  // amplia para ~2400 px de largura e passa para tons de cinza: melhora a leitura de letra pequena
+  const k=Math.min(3,Math.max(1,2400/img.width)), cv=document.createElement('canvas'); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k);
+  const cx=cv.getContext('2d'); cx.filter='grayscale(1) contrast(1.4)'; cx.drawImage(img,0,0,cv.width,cv.height);
+  let chave='';
+  try{ if('BarcodeDetector' in window){ const bd=new BarcodeDetector({formats:['code_128']}); const cods=await bd.detect(cv); const c=cods.map(x=>x.rawValue.replace(/\D/g,'')).find(x=>x.length===44); if(c) chave=c; } }catch(e){}
+  const T=await carregarTesseract();
+  const w=await T.createWorker('por',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5',
+    langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/por/4.0.0_best_int',logger:m=>{ if(m.status==='recognizing text') aviso(`Lendo a foto... ${Math.round(m.progress*100)}%`); }});
+  const r=await w.recognize(cv); await w.terminate();
+  const nf=nfDeTexto(r.data.text.split('\n').map(s=>s.trim()).filter(Boolean),'foto'); nf.lido=r.data.text;
+  if(chave){ nf.chave=chave; nf.cnpj=chave.slice(6,20); nf.serie=String(+chave.slice(22,25)); nf.numero=String(+chave.slice(25,34)); }
+  nf.foto=URL.createObjectURL(file);
+  return nf;
+}
+async function importarNF(file){
+  if(!file) return; if(!podeApontar()){ alert('Seu perfil não dá baixa de chaparia.'); return; }
+  const st=document.getElementById('status'), aviso=t=>{ st.textContent=t; const e=document.getElementById('nf-carga'); if(e) e.textContent=t; };
+  const ov=document.createElement('div'); ov.className='overlay'; ov.id='ov-nf'; ov.innerHTML=`<div class="modal"><h2>🧾 Lendo a NF...</h2><p class="muted" id="nf-carga">Abrindo o arquivo...</p></div>`;
+  fecharOv('ov-nf'); document.body.appendChild(ov);
+  let nf;
+  try{
+    const nome=(file.name||'').toLowerCase();
+    if(/\.xml$/.test(nome)||/xml/.test(file.type)) nf=nfDeXML(await file.text());
+    else if(/\.pdf$/.test(nome)||/pdf/.test(file.type)) nf=nfDeTexto(await pdfParaLinhas(await file.arrayBuffer()),'PDF');
+    else if(/^image\//.test(file.type)||/\.(jpe?g|png|webp|heic)$/.test(nome)) nf=await nfDeFoto(file,aviso);
+    else throw new Error('formato não reconhecido — use XML, PDF ou foto');
+  }catch(e){ fecharOv('ov-nf'); st.textContent=''; alert('Não consegui ler a NF: '+e.message); return; }
+  st.textContent='';
+  nf.itens.forEach(x=>{ x.codigo=codigoNF(x.desc); x.qtd=Math.round(x.qtd||0); x.on=!!x.codigo&&!OC_FORA_RE.test(x.desc)&&x.qtd>0; });
+  // OC da Visia citada na nota (xPed, descrição ou dados adicionais) — só vale número de OC que existe no painel
+  const ocsConh=new Set(ITENS.map(it=>(it.status||{}).oc).filter(Boolean).concat(SALDOS.map(s=>String(s.oc))));
+  nf.ocs=[...new Set((nf.itens.map(x=>x.desc+' '+x.ped).join(' ')+' '+nf.extra).match(/\d{4,6}/g)||[])].filter(n=>ocsConh.has(n));
+  nf.data=HOJE; NF_ATUAL=nf; montarPreviaNF();
+}
+// esquadrias que recebem cada item: pendentes (sem "recebida") do código — primeiro as da OC citada na NF, depois as com pedido, por último as sem pedido no painel; a mais urgente primeiro
+function distribuirNF(nf){
+  const usadas=new Set();
+  nf.itens.forEach(x=>{ x.aloc=[]; x.sobra=0; x.semPed=0;
+    if(!x.on||!x.codigo||!(x.qtd>0)) return;
+    const rank=it=>{ const s=it.status||{}; return nf.ocs.includes(s.oc)?0:(s.solicitada?1:2); };
+    const pend=ITENS.filter(it=>!it.saldo&&!ehPorta(it.codigo)&&!(it.status||{}).recebida&&!usadas.has(it.chave)&&casaCodigo(x.codigo,it.codigo)).sort((a,b)=>rank(a)-rank(b)||ordemMontagem(a,b));
+    pend.slice(0,x.qtd).forEach(it=>{ usadas.add(it.chave); x.aloc.push(it); if(!(it.status||{}).solicitada) x.semPed++; });
+    x.sobra=Math.max(0,x.qtd-x.aloc.length); });
+}
+const nfId=nf=>String(nf.cnpj||'').replace(/\D/g,'')+'|'+(parseInt(nf.serie,10)||0)+'|'+(parseInt(String(nf.numero).replace(/\D/g,''),10)||0);
+function montarPreviaNF(){
+  const nf=NF_ATUAL; if(!nf) return; distribuirNF(nf);
+  const ja=NFS.filter(x=>x.id===nfId(nf)||(!nf.cnpj&&x.id.split('|').slice(1).join('|')===nfId(nf).split('|').slice(1).join('|'))), tot=nf.itens.reduce((s,x)=>s+x.aloc.length,0);
+  const mods=x=>{ const g={}; x.aloc.forEach(it=>g[it.modulo]=(g[it.modulo]||0)+1); return Object.entries(g).map(([m,n])=>n>1?`${escH(m)} ×${n}`:escH(m)).join(', '); };
+  const cods=[...new Set(ITENS.filter(it=>!it.saldo&&!ehPorta(it.codigo)&&!(it.status||{}).recebida).map(it=>codigoEsq(it.codigo)).filter(Boolean))].sort();
+  const linhas=nf.itens.map((x,i)=>`<tr${x.on?'':' class="oc-fora"'}><td><input type="checkbox" style="width:auto" ${x.on?'checked':''} onchange="NF_ATUAL.itens[${i}].on=this.checked;reNF()"></td>
+    <td><input class="nf-in" list="nf-cods" value="${escH(x.codigo)}" placeholder="código" onchange="nfMuda(${i},'codigo',this.value)"></td>
+    <td class="small">${escH(x.desc).slice(0,160)}</td>
+    <td><input class="nf-in nf-q" type="number" min="0" value="${x.qtd||''}" onchange="nfMuda(${i},'qtd',this.value)"></td>
+    <td class="small">${x.on&&x.codigo?(x.aloc.length?`<b>${x.aloc.length}</b> · ${mods(x)}`:'<span class="erro">nenhuma pendente com esse código</span>'):'—'}
+      ${x.sobra?`<br><span style="color:#8A5200">${x.sobra} a mais do que as pendentes</span>`:''}${x.semPed?`<br><span class="muted">${x.semPed} sem pedido no painel (o pedido fica com a mesma data)</span>`:''}</td></tr>`).join('');
+  const html=`<div class="modal larga" style="max-width:900px"><h2>🧾 NF ${escH(nf.numero||'?')}${nf.serie?' · série '+escH(nf.serie):''} — baixa de chaparia</h2>
+    <p class="muted small">${escH(nf.emitente||'emitente não identificado')}${nf.cnpj?' · CNPJ '+escH(nf.cnpj):''}${nf.emissao?' · emitida em '+BRc(nf.emissao):''} · lida do <b>${escH(nf.origem)}</b></p>
+    ${nf.foto?`<a href="${nf.foto}" target="_blank"><img src="${nf.foto}" alt="foto da NF" style="max-height:150px;border:1px solid #E4E7EC;border-radius:8px;float:right;margin:0 0 8px 12px"></a>`:''}
+    ${nf.origem==='foto'?`<div class="alerta" style="background:#FFF4D6;color:#7A4A00">Leitura por foto: <b>confira número da NF, códigos e quantidades</b> (dá para corrigir aqui). Se um item não aparecer, use “+ adicionar item”.</div>`:''}
+    ${ja.length?`<div class="alerta">Esta NF já foi importada${ja[0].recebida?' em '+escH(ja[0].recebida):''}${ja[0].por?' por '+escH(ja[0].por):''}. Só confirme se for outra entrega.</div>`:''}
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin:6px 0 4px">
+      <label class="small">Nº da NF<input class="nf-in" id="nf-num" value="${escH(nf.numero)}" onchange="NF_ATUAL.numero=this.value.replace(/\D/g,'');reNF()" style="width:110px"></label>
+      <label class="small">Data do recebimento<input type="date" id="nf-data" value="${nf.data}" onchange="NF_ATUAL.data=this.value"></label>
+      <span class="small muted">${nf.ocs.length?'OC citada na nota: <b>'+nf.ocs.join(', ')+'</b> — as esquadrias dela vêm primeiro.':'A nota não cita OC do painel: a baixa vai nas pendentes do código, as de montagem mais urgente primeiro.'}</span></div>
+    <datalist id="nf-cods">${cods.map(c=>`<option value="${c}">`).join('')}</datalist>
+    <table class="tab-oc"><tr><th>Baixar</th><th>Código</th><th>Item na NF</th><th>Qtd.</th><th>Esquadrias que recebem</th></tr>${linhas||'<tr><td colspan="5" class="muted">Nenhum item lido.</td></tr>'}</table>
+    ${nf.lido?`<details class="det" style="margin-top:6px"><summary>Texto lido da foto</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto">${escH(nf.lido)}</pre></details>`:''}
+    <button class="btn sec btn-p" id="nf-add" style="margin-top:6px" onclick="NF_ATUAL.itens.push({cprod:'',desc:'(incluído à mão)',qtd:0,un:'',ped:'',codigo:'',on:true});reNF()">+ adicionar item</button>
+    <div class="okbox" style="margin-top:10px"><b>${tot}</b> esquadria(s) passam para <b>Chaparia recebida</b> → ficam em <b>falta montar</b> (Liberada no Programa de montagem).</div>
+    <div class="mbtns"><button class="btn sec" onclick="fecharOv('ov-nf')">Cancelar</button><button class="btn" id="nf-ok" ${tot&&nf.numero?'':'disabled'} onclick="confirmarNF()">Dar baixa${tot?' ('+tot+')':''}</button></div>
+    <div class="erro" id="nf-erro">${nf.numero?'':'Informe o número da NF.'}</div></div>`;
+  let ov=document.getElementById('ov-nf'); if(!ov){ ov=document.createElement('div'); ov.className='overlay'; ov.id='ov-nf'; document.body.appendChild(ov); }
+  ov.innerHTML=html;
+}
+let NF_T=null; function reNF(){ clearTimeout(NF_T); NF_T=setTimeout(montarPreviaNF,0); }
+function nfMuda(i,campo,v){ const x=NF_ATUAL.itens[i]; if(campo==='codigo'){ x.codigo=codigoEsq(v)||String(v||'').toUpperCase().replace(/\s|-/g,''); if(x.codigo) x.on=true; } else x.qtd=Math.max(0,Math.round(+v||0)); reNF(); }
+async function confirmarNF(){
+  const nf=NF_ATUAL; if(!nf) return; const b=document.getElementById('nf-ok'), err=document.getElementById('nf-erro');
+  const chaves=nf.itens.flatMap(x=>x.on?x.aloc.map(it=>it.chave):[]); if(!chaves.length||!nf.numero) return;
+  const data=document.getElementById('nf-data').value||HOJE;
+  b.disabled=true; b.textContent='Dando baixa...'; err.textContent='';
+  const ok=await gravar(chaves,'recebida',data);
+  if(!ok){ b.disabled=false; b.textContent='Dar baixa'; err.textContent='Não foi possível gravar a baixa. Nada foi alterado — tente de novo.'; return; }
+  const reg={numero:nf.numero,serie:nf.serie,cnpj:nf.cnpj,emitente:nf.emitente,emissao:nf.emissao,origem:nf.origem,chave:nf.chave,
+    itens:nf.itens.filter(x=>x.on&&x.codigo).map(x=>({codigo:x.codigo,qtd:x.qtd,baixadas:x.aloc.length}))};
+  const r=await apiPost('action=esq_nf_registrar&nf='+encodeURIComponent(JSON.stringify(reg))+'&data='+encodeURIComponent(data)+'&janelas='+chaves.length+
+    '&usuario='+encodeURIComponent(sessionStorage.getItem('esq_user')||'')+'&senha='+encodeURIComponent(sessionStorage.getItem('esq_senha')||''));
+  if(r&&r.ok) NFS=r.nfs||NFS;
+  fecharOv('ov-nf'); NF_ATUAL=null;
+  document.getElementById('status').textContent=`NF ${nf.numero}: ${chaves.length} esquadria(s) com chaparia recebida em ${BRc(data)} — agora em falta montar.`+(r&&r.ok?'':' (a baixa foi feita, mas o registro da NF não foi salvo)');
+}
 async function importarOC(file){
   if(!file) return;
   if(!souAdmin()){ alert('Só o admin importa ordem de compra.'); return; }
@@ -2374,7 +2533,7 @@ function abrirLogin(depois){
 }
 function fecharOv(id){ const o=document.getElementById(id); if(o) o.remove(); }
 function souAdmin(){ return !!sessionStorage.getItem('esq_user') && ['admin','administrador','master'].includes((sessionStorage.getItem('esq_perfil')||'').toLowerCase()); }
-function mostrarUser(){ document.getElementById('btn-oc').style.display=souAdmin()?'inline-flex':'none'; const n=sessionStorage.getItem('esq_nome'); const el=document.getElementById('user-lbl');
+function mostrarUser(){ document.getElementById('btn-oc').style.display=souAdmin()?'inline-flex':'none'; document.getElementById('btn-nf').style.display=podeApontar()?'inline-flex':'none'; const n=sessionStorage.getItem('esq_nome'); const el=document.getElementById('user-lbl');
   el.innerHTML=n?('👤 '+n+(podeApontar()?'':' (visualização)')+' · <a href="#" style="color:#C9D2E3" onclick="sair();return false;">sair</a>'):''; }
 function sair(){ ['esq_user','esq_nome','esq_perfil','esq_senha'].forEach(k=>sessionStorage.removeItem(k));
   ITENS=[]; SEL.clear(); document.getElementById('lista').innerHTML=''; document.getElementById('carga').innerHTML='';

@@ -56,6 +56,7 @@ As senhas ficam em texto na planilha — use senhas próprias deste sistema e re
 - **Parametros** — dias de cada etapa. É criada na primeira vez que o master salva a aba ⚙ Parâmetros; sem ela, valem os padrões.
 - **Codigos_CIGAM** — código CIGAM de cada tipologia, descrição do CIGAM e (coluna F) valor unitário da NF (criada sozinha; veja "Código CIGAM").
 - **Emails_NF** — destinatários do e-mail do romaneio para emissão de NF (criada sozinha). **Emails_NF_Log** — registro de cada envio.
+- **NFs_Recebidas** — notas fiscais de chaparia importadas no app (criada sozinha; veja "NF de chaparia recebida").
 - **Usuarios** — logins.
 - **Base_Programacao** — criada e ocultada sozinha. Guarda a programação já em andamento (linha a linha, com as chaves de cada esquadria). Não edite à mão.
 - **Feriados** (opcional) — datas na coluna A, somadas aos feriados nacionais e ao 20/09 já previstos.
@@ -472,6 +473,38 @@ Os três blocos aparecem sempre; um bloco sem peças mostra *Nenhuma peça nesta
 **Aba "Sequência" do Excel:** o cabeçalho traz o total de peças e quantas são atrasadas, atenção, falta receber e saldo; cada bloco começa com uma linha de título. A tabela tem Seq., *Entregar na Visia até*, semana, módulo, esquadria, descrição do caderno, quantidade, medidas, OC, entrega prevista na OC, **situação**, observação e uma coluna *Produzido (✓)*.
 
 **Aba "Por semana":** quantidade por código em cada semana de entrega, com subtotais, para o fornecedor montar os lotes de produção.
+
+## NF de chaparia recebida (versão 2026-12-16.1)
+
+Botão **🧾 Importar NF de chaparia** no topo, para apontador, admin e master. Ele lê a nota fiscal do fornecedor e dá baixa de **Chaparia recebida**: as esquadrias passam para **falta montar** (Liberada no Programa de montagem).
+
+**Três jeitos de ler a nota:**
+- **XML da NF-e**, que vem no e-mail do fornecedor. É o mais confiável: número, série, emissão, CNPJ e itens vêm de campos próprios.
+- **PDF da DANFE.** O app lê o texto da nota. A quantidade é o número com 4 casas, como em `20,0000`.
+- **Foto da nota** ("📷 Tirar foto"). O app faz o reconhecimento do texto (OCR) no navegador. Na primeira vez ele baixa o leitor, de alguns MB.
+  - Funciona para o cabeçalho (número da NF). Os itens, em letra pequena, só saem com foto boa.
+  - Tire a foto **pela câmera**, com a nota reta e bem iluminada. Foto repassada pelo WhatsApp perde resolução e os itens não são lidos.
+  - Se um item não for lido, use **"+ adicionar item"** (código e quantidade). A prévia mostra a foto e o "texto lido" para conferir.
+
+**Como o item vira esquadria:**
+- O código é procurado na descrição do item e nas informações adicionais do produto. Por exemplo, `CHAPA GALVANIZADA (OC: TE09 REV1)` vira **TE09**.
+- Só vale código que existe no painel, para não confundir com "CST 000", "CFOP 5101" e parecidos.
+- Item sem código de esquadria, ou com cara de acessório (kit, pingadeira, orelha…), entra desmarcado.
+
+**Quais esquadrias recebem:** as **pendentes** do código, ou seja, sem *Chaparia recebida*, até a quantidade da nota. A ordem é:
+1. as da OC citada na nota, se ela citar um número de OC que existe no painel;
+2. as que já têm pedido;
+3. por último, as que estão sem pedido no painel. Nelas a data do pedido fica igual à do recebimento.
+
+Dentro de cada grupo, vem primeiro a de montagem mais urgente. Se a nota trouxer mais peças do que há pendentes, a prévia mostra a diferença.
+
+**Prévia antes de gravar:** número da NF e **data do recebimento** (vem com hoje e pode ser alterada), código e quantidade editáveis, e a lista de módulos que recebem. Nada é gravado antes de **Dar baixa**.
+
+**Registro e duplicidade:**
+- Cada nota importada fica na aba **NFs_Recebidas**, criada sozinha. Ela guarda número, série, emitente, CNPJ, emissão, data da baixa, itens, janelas baixadas, de onde foi lida (XML/PDF/foto), chave de acesso e quem deu a baixa.
+- Se a mesma NF (CNPJ + série + número) for importada de novo, a prévia avisa. Se mesmo assim for confirmada, o registro fica marcado como "importada de novo".
+
+**Telas TE05, TE09, TE10:** o leitor de código passou a reconhecer código de 2 dígitos. Antes, uma OC ou NF de tela não casava com as esquadrias TE.
 
 ## Código CIGAM (versão 2026-12-08.2)
 
