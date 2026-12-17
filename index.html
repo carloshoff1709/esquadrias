@@ -2298,13 +2298,17 @@ function nfDeTexto(linhas,origem){
   const ie=T.search(/EMISS[ÃA]O/); const md=(ie>=0?txt.slice(ie):txt).match(/(\d{2})\/(\d{2})\/(\d{4})/); if(md) nf.emissao=md[3]+'-'+md[2]+'-'+md[1];
   if(/A[ÇC]O\s*(E|&)\s*LASER/i.test(txt)){ nf.emitente='AÇO E LASER COMÉRCIO DE CHAPAS METÁLICAS LTDA'; if(!nf.cnpj) nf.cnpj='33524326000177'; }   // fornecedor de chaparia
   // itens: entre "DADOS DOS PRODUTOS" e "DADOS ADICIONAIS"/"ISSQN"
-  let ini=linhas.findIndex(l=>/DADOS\s+DOS\s+PRODUTOS/i.test(l)), fim=linhas.findIndex((l,i)=>i>ini&&/DADOS\s+ADICIONAIS|C[ÁA]LCULO\s+DO\s+ISSQN|INFORMA[ÇC][ÕO]ES\s+COMPLEMENTARES/i.test(l));
+  let ini=linhas.findIndex(l=>/DOS\s+PRODUTOS\s*[\/|I1l]\s*SERV/i.test(l)||/DADOS\s+DOS\s+PRODUTOS/i.test(l)),
+      fim=linhas.findIndex((l,i)=>i>ini&&/DADOS\s+ADICIONAIS|C[ÁA]LCULO\s+DO\s+ISSQN|INFORMA[ÇC][ÕO]ES\s+COMPLEMENTARES|RECEBEMOS\s+DE/i.test(l));
   const sec=linhas.slice(ini>=0?ini+1:0,fim>ini?fim:linhas.length);
-  let at=null;
-  sec.forEach(l=>{ const q=l.match(/(?:^|\s)(\d{1,3}(?:\.\d{3})*,\d{4})(?=\s|$)/);
-    if(q){ if(at) nf.itens.push(at); at={cprod:(l.match(/^\s*(\d{2,})\s*-/)||[])[1]||'',desc:l,qtd:numBR(q[1]),un:'',ped:''}; }
-    else if(at) at.desc+=' '+l; });
-  if(at) nf.itens.push(at);
+  const QTD=/(?:^|[\s|\[\]])(\d{1,3}(?:\.\d{3})*,\d{4})(?=[\s|\]\[)]|$)/, INI=/^\W{0,3}\d{3,6}(?!\d)\s*-\s*\S/;
+  const blocos=[]; let at=null;
+  if(sec.some(l=>INI.test(l))){ sec.forEach(l=>{ if(INI.test(l)){ at={linhas:[l]}; blocos.push(at); } else if(at) at.linhas.push(l); }); }
+  else sec.forEach(l=>{ if(QTD.test(l)){ at={linhas:[l]}; blocos.push(at); } else if(at) at.linhas.push(l); });
+  // quantidade: número com 4 casas (20,0000); se o OCR perdeu a vírgula ("20000"), lê como 2,0000 e marca para conferir
+  const QTD2=/(?:^|[\s|\[\]:])(\d{1,4})[,.]?0000(?=[\s|\]\[)]|$)/;
+  blocos.forEach(b=>{ const t=b.linhas.join(' '); let q=t.match(QTD), duv=false; if(!q){ q=t.match(QTD2); duv=!!q; } if(!q) return;
+    nf.itens.push({cprod:(t.match(/^\W{0,3}(\d{3,6})(?!\d)/)||[])[1]||'',desc:t.replace(/\s+/g,' ').trim(),qtd:duv?+q[1]:numBR(q[1]),qtdDuvida:duv,un:'',ped:''}); });
   nf.extra=linhas.slice(fim>0?fim:linhas.length).join(' ');
   return nf;
 }
@@ -2313,6 +2317,28 @@ function codigoNF(desc){
   const s=String(desc||'').toUpperCase(), re=/\b([A-Z]{2,4})\s?-?\s?(\d{3})(?:\s?-?\s?([DE]))?(?![A-Z0-9])|\b(TE)\s?-?\s?(\d{2})(?![A-Z0-9])/g; let m;
   while((m=re.exec(s))){ const c=m[4]?m[4]+m[5]:m[1]+m[2]+(m[3]||''); if(ITENS.some(it=>!it.saldo&&casaCodigo(c,it.codigo))) return c; }
   return '';
+}
+function girarCanvas(cv,graus){ const o=document.createElement('canvas'), r=Math.abs(graus)===90; o.width=r?cv.height:cv.width; o.height=r?cv.width:cv.height;
+  const c=o.getContext('2d'); c.translate(o.width/2,o.height/2); c.rotate(graus*Math.PI/180); c.drawImage(cv,-cv.width/2,-cv.height/2); return o; }
+function reduzirCanvas(cv,max){ const k=Math.min(1,max/Math.max(cv.width,cv.height)); if(k===1) return cv; const o=document.createElement('canvas'); o.width=Math.round(cv.width*k); o.height=Math.round(cv.height*k); o.getContext('2d').drawImage(cv,0,0,o.width,o.height); return o; }
+// OCR de uma imagem (canvas). A DANFE é retrato: se a imagem estiver deitada, testa os dois giros numa cópia pequena e fica com o de maior confiança
+async function ocrCanvas(cv,aviso){
+  const T=await carregarTesseract(); let fase='';
+  const w=await T.createWorker('por',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5',
+    langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/por/4.0.0_best_int',logger:m=>{ if(m.status==='recognizing text') aviso(`${fase} ${Math.round(m.progress*100)}%`); }});
+  try{
+    if(cv.width>cv.height*1.05){ fase='Descobrindo a posição da folha...'; const pq=reduzirCanvas(cv,1400);
+      const a=await w.recognize(girarCanvas(pq,90)), b=await w.recognize(girarCanvas(pq,-90));
+      cv=girarCanvas(cv,a.data.confidence>=b.data.confidence?90:-90); }
+    fase='Lendo a nota...'; const r=await w.recognize(cv); return r.data.text;
+  } finally { await w.terminate(); }
+}
+async function pdfParaImagens(buf){
+  const lib=await carregarPdfJs(); const pdf=await lib.getDocument({data:new Uint8Array(buf)}).promise, out=[];
+  for(let n=1;n<=Math.min(pdf.numPages,4);n++){ const pg=await pdf.getPage(n), v1=pg.getViewport({scale:1}), s=2800/Math.max(v1.width,v1.height), v=pg.getViewport({scale:s});
+    const cv=document.createElement('canvas'); cv.width=Math.round(v.width); cv.height=Math.round(v.height); const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height);
+    await pg.render({canvasContext:cx,viewport:v}).promise; out.push(cv); }
+  return out;
 }
 async function carregarTesseract(){ if(window.Tesseract) return window.Tesseract;
   await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload=res; s.onerror=()=>rej(new Error('não carregou o leitor de imagem (sem internet?)')); document.head.appendChild(s); });
@@ -2324,11 +2350,8 @@ async function nfDeFoto(file,aviso){
   const cx=cv.getContext('2d'); cx.filter='grayscale(1) contrast(1.4)'; cx.drawImage(img,0,0,cv.width,cv.height);
   let chave='';
   try{ if('BarcodeDetector' in window){ const bd=new BarcodeDetector({formats:['code_128']}); const cods=await bd.detect(cv); const c=cods.map(x=>x.rawValue.replace(/\D/g,'')).find(x=>x.length===44); if(c) chave=c; } }catch(e){}
-  const T=await carregarTesseract();
-  const w=await T.createWorker('por',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5',
-    langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/por/4.0.0_best_int',logger:m=>{ if(m.status==='recognizing text') aviso(`Lendo a foto... ${Math.round(m.progress*100)}%`); }});
-  const r=await w.recognize(cv); await w.terminate();
-  const nf=nfDeTexto(r.data.text.split('\n').map(s=>s.trim()).filter(Boolean),'foto'); nf.lido=r.data.text;
+  const texto=await ocrCanvas(cv,aviso);
+  const nf=nfDeTexto(texto.split('\n').map(s=>s.trim()).filter(Boolean),'foto'); nf.lido=texto;
   if(chave){ nf.chave=chave; nf.cnpj=chave.slice(6,20); nf.serie=String(+chave.slice(22,25)); nf.numero=String(+chave.slice(25,34)); }
   nf.foto=URL.createObjectURL(file);
   return nf;
@@ -2342,24 +2365,49 @@ async function importarNF(file){
   try{
     const nome=(file.name||'').toLowerCase();
     if(/\.xml$/.test(nome)||/xml/.test(file.type)) nf=nfDeXML(await file.text());
-    else if(/\.pdf$/.test(nome)||/pdf/.test(file.type)) nf=nfDeTexto(await pdfParaLinhas(await file.arrayBuffer()),'PDF');
+    else if(/\.pdf$/.test(nome)||/pdf/.test(file.type)){ const buf=await file.arrayBuffer(), lin=await pdfParaLinhas(buf.slice(0));
+      if(lin.join('').replace(/\s/g,'').length>200) nf=nfDeTexto(lin,'PDF');
+      else{ // PDF escaneado (só imagem): lê por OCR, página por página
+        aviso('PDF escaneado: preparando a leitura da imagem...'); let texto='';
+        for(const cv of await pdfParaImagens(buf)) texto+=(await ocrCanvas(cv,aviso))+'\n';
+        nf=nfDeTexto(texto.split('\n').map(s=>s.trim()).filter(Boolean),'PDF escaneado'); nf.lido=texto; } }
     else if(/^image\//.test(file.type)||/\.(jpe?g|png|webp|heic)$/.test(nome)) nf=await nfDeFoto(file,aviso);
     else throw new Error('formato não reconhecido — use XML, PDF ou foto');
   }catch(e){ fecharOv('ov-nf'); st.textContent=''; alert('Não consegui ler a NF: '+e.message); return; }
   st.textContent='';
-  nf.itens.forEach(x=>{ x.codigo=codigoNF(x.desc); x.qtd=Math.round(x.qtd||0); x.on=!!x.codigo&&!OC_FORA_RE.test(x.desc)&&x.qtd>0; });
   // OC da Visia citada na nota (xPed, descrição ou dados adicionais) — só vale número de OC que existe no painel
   const ocsConh=new Set(ITENS.map(it=>(it.status||{}).oc).filter(Boolean).concat(SALDOS.map(s=>String(s.oc))));
-  nf.ocs=[...new Set((nf.itens.map(x=>x.desc+' '+x.ped).join(' ')+' '+nf.extra).match(/\d{4,6}/g)||[])].filter(n=>ocsConh.has(n));
+  const ocsDe=t=>[...new Set(String(t||'').match(/\d{4,6}/g)||[])].filter(n=>ocsConh.has(n));
+  nf.ocs=ocsDe(nf.itens.map(x=>x.desc+' '+x.ped).join(' ')+' '+nf.extra);
+  nf.itens.forEach(x=>{ x.qtd=Math.round(x.qtd||0); x.ocs=ocsDe(x.desc+' '+x.ped); enriquecerItemNF(x); x.on=!!x.codigo&&!OC_FORA_RE.test(x.desc.replace(/\(OC:.*$/i,''))&&x.qtd>0; });
   nf.data=HOJE; NF_ATUAL=nf; montarPreviaNF();
+}
+// código CIGAM do item (ex.: 0200200087) → tipologia cadastrada (JPF355-M12); senão o código escrito na descrição; senão, pela OC citada + quantidade
+function enriquecerItemNF(x){
+  x.codigo=''; x.marco=''; x.como='';
+  const rev={}; Object.entries(CIGAM).forEach(([k,v])=>{ if(v&&v.cod) rev[String(v.cod).replace(/\D/g,'')]=k; });
+  for(const m of String(x.desc).matchAll(/\b(\d{3})\.?(\d{3})\.?(\d{4})\b/g)){ const k=rev[m[1]+m[2]+m[3]]; if(k){ const t=k.match(/^(.*?)(?:-(M\d{2}))?$/); x.codigo=codigoEsq(t[1])||t[1]; x.marco=t[2]||''; x.como='código CIGAM '+m[1]+m[2]+m[3]; break; } }
+  if(!x.codigo){ x.codigo=codigoNF(x.desc); if(x.codigo) x.como='descrição'; }
+  if(x.codigo&&!x.marco){ const mm=String(x.desc).toUpperCase().match(/\bM\s?([0-9O]{2})\b/); if(mm) x.marco='M'+mm[1].replace(/O/g,'0'); }
+  // sem código de esquadria, mas com OC do painel: candidatos = códigos daquela OC; se só um tem a mesma quantidade (pedida ou pendente), usa esse
+  x.sugest=[];
+  const oc=x.ocs[0]; if(!x.codigo&&oc){
+    const g={}; ITENS.filter(it=>!it.saldo&&(it.status||{}).oc===oc).forEach(it=>{ const c=codigoEsq(it.codigo); if(!c) return; const y=g[c]=g[c]||{c,pend:0,ped:0}; if(!(it.status||{}).recebida) y.pend++; });
+    SALDOS.filter(s=>String(s.oc)===oc).forEach(s=>{ const c=codigoEsq(s.codigo)||String(s.codigo).toUpperCase(); const y=g[c]=g[c]||{c,pend:0,ped:0}; y.ped+=+s.pedida||0; });
+    x.sugest=Object.values(g).filter(y=>y.pend>0);
+    const iguais=x.sugest.filter(y=>y.pend===x.qtd||y.ped===x.qtd);
+    if(iguais.length===1){ x.codigo=iguais[0].c; x.como=`deduzido pela OC ${oc} e quantidade ${x.qtd} — confira`; x.deduzido=true; }
+  }
 }
 // esquadrias que recebem cada item: pendentes (sem "recebida") do código — primeiro as da OC citada na NF, depois as com pedido, por último as sem pedido no painel; a mais urgente primeiro
 function distribuirNF(nf){
   const usadas=new Set();
   nf.itens.forEach(x=>{ x.aloc=[]; x.sobra=0; x.semPed=0;
     if(!x.on||!x.codigo||!(x.qtd>0)) return;
-    const rank=it=>{ const s=it.status||{}; return nf.ocs.includes(s.oc)?0:(s.solicitada?1:2); };
-    const pend=ITENS.filter(it=>!it.saldo&&!ehPorta(it.codigo)&&!(it.status||{}).recebida&&!usadas.has(it.chave)&&casaCodigo(x.codigo,it.codigo)).sort((a,b)=>rank(a)-rank(b)||ordemMontagem(a,b));
+    const ocs=(x.ocs&&x.ocs.length)?x.ocs:nf.ocs, rank=it=>{ const s=it.status||{}; return ocs.includes(s.oc)?0:(s.solicitada?1:2); };
+    let pend=ITENS.filter(it=>!it.saldo&&!ehPorta(it.codigo)&&!(it.status||{}).recebida&&!usadas.has(it.chave)&&casaCodigo(x.codigo,it.codigo));
+    x.semMarco=false; if(x.marco){ const pm=pend.filter(it=>String(it.marco||'').toUpperCase()===x.marco); if(pm.length) pend=pm; else x.semMarco=true; }
+    pend.sort((a,b)=>rank(a)-rank(b)||ordemMontagem(a,b));
     pend.slice(0,x.qtd).forEach(it=>{ usadas.add(it.chave); x.aloc.push(it); if(!(it.status||{}).solicitada) x.semPed++; });
     x.sobra=Math.max(0,x.qtd-x.aloc.length); });
 }
@@ -2370,15 +2418,17 @@ function montarPreviaNF(){
   const mods=x=>{ const g={}; x.aloc.forEach(it=>g[it.modulo]=(g[it.modulo]||0)+1); return Object.entries(g).map(([m,n])=>n>1?`${escH(m)} ×${n}`:escH(m)).join(', '); };
   const cods=[...new Set(ITENS.filter(it=>!it.saldo&&!ehPorta(it.codigo)&&!(it.status||{}).recebida).map(it=>codigoEsq(it.codigo)).filter(Boolean))].sort();
   const linhas=nf.itens.map((x,i)=>`<tr${x.on?'':' class="oc-fora"'}><td><input type="checkbox" style="width:auto" ${x.on?'checked':''} onchange="NF_ATUAL.itens[${i}].on=this.checked;reNF()"></td>
-    <td><input class="nf-in" list="nf-cods" value="${escH(x.codigo)}" placeholder="código" onchange="nfMuda(${i},'codigo',this.value)"></td>
+    <td><input class="nf-in" list="nf-cods" value="${escH(x.codigo)}" placeholder="código" onchange="nfMuda(${i},'codigo',this.value)">
+      ${x.marco?`<div class="small muted">marco ${escH(x.marco)}</div>`:''}${x.como?`<div class="small" style="color:${x.deduzido?'#8A5200':'#667085'}">${escH(x.como)}</div>`:''}
+      ${!x.codigo&&x.sugest&&x.sugest.length?`<div class="small" style="color:#8A5200">OC ${escH(x.ocs[0])}: ${x.sugest.map(y=>`${y.c} (${y.pend} pend.)`).join(', ')}</div>`:''}</td>
     <td class="small">${escH(x.desc).slice(0,160)}</td>
-    <td><input class="nf-in nf-q" type="number" min="0" value="${x.qtd||''}" onchange="nfMuda(${i},'qtd',this.value)"></td>
+    <td><input class="nf-in nf-q" type="number" min="0" value="${x.qtd||''}" onchange="nfMuda(${i},'qtd',this.value)">${x.qtdDuvida?'<div class="small" style="color:#8A5200">confira</div>':''}</td>
     <td class="small">${x.on&&x.codigo?(x.aloc.length?`<b>${x.aloc.length}</b> · ${mods(x)}`:'<span class="erro">nenhuma pendente com esse código</span>'):'—'}
-      ${x.sobra?`<br><span style="color:#8A5200">${x.sobra} a mais do que as pendentes</span>`:''}${x.semPed?`<br><span class="muted">${x.semPed} sem pedido no painel (o pedido fica com a mesma data)</span>`:''}</td></tr>`).join('');
+      ${x.sobra?`<br><span style="color:#8A5200">${x.sobra} a mais do que as pendentes</span>`:''}${x.semMarco?`<br><span style="color:#8A5200">nenhuma pendente no marco ${escH(x.marco)}: usei outro marco</span>`:''}${x.semPed?`<br><span class="muted">${x.semPed} sem pedido no painel (o pedido fica com a mesma data)</span>`:''}</td></tr>`).join('');
   const html=`<div class="modal larga" style="max-width:900px"><h2>🧾 NF ${escH(nf.numero||'?')}${nf.serie?' · série '+escH(nf.serie):''} — baixa de chaparia</h2>
     <p class="muted small">${escH(nf.emitente||'emitente não identificado')}${nf.cnpj?' · CNPJ '+escH(nf.cnpj):''}${nf.emissao?' · emitida em '+BRc(nf.emissao):''} · lida do <b>${escH(nf.origem)}</b></p>
     ${nf.foto?`<a href="${nf.foto}" target="_blank"><img src="${nf.foto}" alt="foto da NF" style="max-height:150px;border:1px solid #E4E7EC;border-radius:8px;float:right;margin:0 0 8px 12px"></a>`:''}
-    ${nf.origem==='foto'?`<div class="alerta" style="background:#FFF4D6;color:#7A4A00">Leitura por foto: <b>confira número da NF, códigos e quantidades</b> (dá para corrigir aqui). Se um item não aparecer, use “+ adicionar item”.</div>`:''}
+    ${/foto|escaneado/.test(nf.origem)?`<div class="alerta" style="background:#FFF4D6;color:#7A4A00">Leitura por imagem: <b>confira número da NF, códigos e quantidades</b> (dá para corrigir aqui). Se um item não aparecer, use “+ adicionar item”.</div>`:''}
     ${ja.length?`<div class="alerta">Esta NF já foi importada${ja[0].recebida?' em '+escH(ja[0].recebida):''}${ja[0].por?' por '+escH(ja[0].por):''}. Só confirme se for outra entrega.</div>`:''}
     <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin:6px 0 4px">
       <label class="small">Nº da NF<input class="nf-in" id="nf-num" value="${escH(nf.numero)}" onchange="NF_ATUAL.numero=this.value.replace(/\D/g,'');reNF()" style="width:110px"></label>
@@ -2386,7 +2436,7 @@ function montarPreviaNF(){
       <span class="small muted">${nf.ocs.length?'OC citada na nota: <b>'+nf.ocs.join(', ')+'</b> — as esquadrias dela vêm primeiro.':'A nota não cita OC do painel: a baixa vai nas pendentes do código, as de montagem mais urgente primeiro.'}</span></div>
     <datalist id="nf-cods">${cods.map(c=>`<option value="${c}">`).join('')}</datalist>
     <table class="tab-oc"><tr><th>Baixar</th><th>Código</th><th>Item na NF</th><th>Qtd.</th><th>Esquadrias que recebem</th></tr>${linhas||'<tr><td colspan="5" class="muted">Nenhum item lido.</td></tr>'}</table>
-    ${nf.lido?`<details class="det" style="margin-top:6px"><summary>Texto lido da foto</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto">${escH(nf.lido)}</pre></details>`:''}
+    ${nf.lido?`<details class="det" style="margin-top:6px"><summary>Texto lido da imagem</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto">${escH(nf.lido)}</pre></details>`:''}
     <button class="btn sec btn-p" id="nf-add" style="margin-top:6px" onclick="NF_ATUAL.itens.push({cprod:'',desc:'(incluído à mão)',qtd:0,un:'',ped:'',codigo:'',on:true});reNF()">+ adicionar item</button>
     <div class="okbox" style="margin-top:10px"><b>${tot}</b> esquadria(s) passam para <b>Chaparia recebida</b> → ficam em <b>falta montar</b> (Liberada no Programa de montagem).</div>
     <div class="mbtns"><button class="btn sec" onclick="fecharOv('ov-nf')">Cancelar</button><button class="btn" id="nf-ok" ${tot&&nf.numero?'':'disabled'} onclick="confirmarNF()">Dar baixa${tot?' ('+tot+')':''}</button></div>
@@ -2395,7 +2445,7 @@ function montarPreviaNF(){
   ov.innerHTML=html;
 }
 let NF_T=null; function reNF(){ clearTimeout(NF_T); NF_T=setTimeout(montarPreviaNF,0); }
-function nfMuda(i,campo,v){ const x=NF_ATUAL.itens[i]; if(campo==='codigo'){ x.codigo=codigoEsq(v)||String(v||'').toUpperCase().replace(/\s|-/g,''); if(x.codigo) x.on=true; } else x.qtd=Math.max(0,Math.round(+v||0)); reNF(); }
+function nfMuda(i,campo,v){ const x=NF_ATUAL.itens[i]; if(campo==='codigo'){ x.codigo=codigoEsq(v)||String(v||'').toUpperCase().replace(/\s|-/g,''); x.como='informado à mão'; x.deduzido=false; if(x.codigo) x.on=true; } else{ x.qtd=Math.max(0,Math.round(+v||0)); x.qtdDuvida=false; } reNF(); }
 async function confirmarNF(){
   const nf=NF_ATUAL; if(!nf) return; const b=document.getElementById('nf-ok'), err=document.getElementById('nf-erro');
   const chaves=nf.itens.flatMap(x=>x.on?x.aloc.map(it=>it.chave):[]); if(!chaves.length||!nf.numero) return;
